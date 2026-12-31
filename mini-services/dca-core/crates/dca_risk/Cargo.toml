@@ -2,6 +2,7 @@
 name = "dca_risk"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 dca_math = { path = "../dca_math" }

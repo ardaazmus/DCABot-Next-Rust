@@ -1,0 +1,18 @@
+# Rust toolchain — tek doğruluk kaynağı.
+#
+# CI (`rustup toolchain install`), yerel rustup ve Docker builder aynı
+# derleyiciyi kullanır; sürüm yükseltmesi "stable" kayan etiketine değil, bu
+# dosyada yapılan bilinçli bir değişikliğe bağlıdır.
+#
+# Arka plan: CI "stable" (kayan), Docker imajı ayrı bir kayan sürüm ve yerel
+# geliştirme ortamı üç farklı rustc ile derliyordu. 2026-11-12'de Docker
+# builder'ın sabit eski sürümü (1.85), Cargo.lock'un istediği rustc'ı (uuid
+# 1.28 -> 1.89, icu 2.x -> 1.88) karşılamayınca `docker build` kırıldı.
+#
+# 1.99.1: 2026-11-12'ye dek CI'ın koştuğu ve bu kod tabanının yerelde
+# doğrulandığı sürüm. Yükseltmeden önce tüm workspace + Docker derlemesini
+# yeni sürümle koşun.
+[toolchain]
+channel = "1.99.1"
+profile = "minimal"
+components = ["clippy"]

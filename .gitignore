@@ -32,6 +32,9 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# Şablon dosyası depoda kalır (Denetim 2026-12-30: `.env*` bunu da gizliyordu — taze
+# clone'da README'nin "kopyalayın" dediği şablon yoktu). Sırlar yalnız .env / .env.local'de.
+!.env.example
 
 # vercel
 .vercel
@@ -65,3 +68,10 @@ __pycache__/
 3100
 .zcode/
 backups/
+test-results/
+playwright-report/
+.playwright/
+
+# AI tasarım/eleştiri araçlarının oturum çıktıları ( yerel çöp )
+.impeccable/
+.freebuff/

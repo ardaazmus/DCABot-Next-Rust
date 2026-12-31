@@ -2,6 +2,7 @@
 name = "dca_server"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 dca_math = { path = "../dca_math" }
@@ -32,3 +33,6 @@ lettre = { workspace = true }
 futures-util = { workspace = true }
 reqwest = { workspace = true }
 zeroize = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

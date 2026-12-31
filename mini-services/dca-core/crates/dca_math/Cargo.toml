@@ -2,6 +2,7 @@
 name = "dca_math"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 num-bigint = { workspace = true }
