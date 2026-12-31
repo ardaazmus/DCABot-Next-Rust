@@ -43,12 +43,15 @@ import {
   KindBadge,
   ModeBadge,
   Panel,
+  pnlTextClass,
   Spinner,
   StatusPill,
   VenueChip,
 } from "@/components/terminal/bits";
 import { apiBotAction, apiDeleteBot, apiPatchBot, useBots, useFleetTape } from "@/hooks/use-engine";
 import { fmtFrac, fmtTimeShort, fmtTs, fmtUsd, fmtUsdSigned, fracToNum, kindLabel } from "@/lib/format";
+import { searchMatches } from "@/lib/search";
+import { botStatusLabel } from "@/lib/bot-status";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { CRITICAL_LIQUIDATION_DISTANCE_PCT, DealProgressBar } from "@/components/terminal/deal-progress-bar";
@@ -68,7 +71,7 @@ const GUARD_KEYS = [
 /// Faz 27 (UIX-43): izole marj erimesi rozeti — unrealized / IM oranı.
 /// %50 eşik: M07 likidasyon ~%100 IM erimesinde tetiklendiğinden, erimenin
 /// yarısı "likidasyona yakın" operasyonel uyarıdır (arda1 vakası dersi).
-function MarginErodeBadge({ bot }: { bot: BotRow }) {
+function MarginErodeBadge({ bot, onInspect }: { bot: BotRow; onInspect?: (id: string) => void }) {
   const im = fracToNum(bot.imUsed) ?? 0;
   if (!bot.marginMode || im <= 0) return null;
   const unreal = fracToNum(bot.unrealizedNow) ?? 0;
@@ -77,15 +80,31 @@ function MarginErodeBadge({ bot }: { bot: BotRow }) {
   return (
     <div
       className={cn(
-        "num mt-2 rounded-md border px-2 py-1.5 text-[10px] font-semibold",
+        "num mt-2 rounded-md border px-2 py-1.5 text-xs font-semibold",
         danger
           ? "border-rose-500/50 bg-rose-500/10 text-rose-300"
           : "border-border bg-surface text-slate-400",
       )}
-      title="Açık deal unrealized / komisye marj (IM) — %100 erime M07 likidasyonudur"
+      title="Açık pozisyonun gerçekleşmemiş zararı, pozisyonun kullandığı marja oranlanır. %100 erime, motorun likidasyon eşiğidir (M07)."
     >
+      {/* UIX inceleme 2026-12-08 (F1.7/F1.8): modül kodu (M07) metinden ipucuna
+          taşındı; tehlikeli erimeye ne yapılacağı ve oraya giden düğme eklendi. */}
       MARJ KULLANIMI {fmtUsd(bot.imUsed, 2)} · ERİME %{erode.toFixed(1)}
-      {danger && " — LİKİDASYONA YAKIN (M07)"}
+      {danger && " — LİKİDASYONA YAKIN"}
+      {danger && (
+        <span className="mt-1.5 flex flex-wrap items-center gap-2 font-normal">
+          <span className="text-rose-200/80">Çözüm: Stüdyo'da ek teminat ekleyin ya da pozisyonu küçültün.</span>
+          {onInspect && (
+            <button
+              type="button"
+              onClick={() => onInspect(bot.id)}
+              className="min-h-11 rounded border border-rose-500/40 px-2 py-1 font-semibold text-rose-200 transition-colors hover:bg-rose-500/15 md:min-h-0"
+            >
+              Stüdyo'da aç
+            </button>
+          )}
+        </span>
+      )}
     </div>
   );
 }
@@ -116,7 +135,7 @@ function RiskWarningBadge({ bot, className }: { bot: BotRow; className?: string 
     <span
       title={bot.warnings?.[0]?.title}
       className={cn(
-        "inline-flex items-center gap-1 rounded border border-amber-500/50 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-300",
+        "inline-flex items-center gap-1 rounded border border-amber-500/50 bg-amber-500/10 px-1.5 py-0.5 text-xs font-bold text-amber-300",
         className,
       )}
     >
@@ -134,7 +153,7 @@ function GlobalPolicyStrip({ bots }: { bots: BotRow[] }) {
   if (!rp) return null;
   const permissive = GUARD_KEYS.filter((k) => rp[k] === "PERMISSIVE_WITH_WARNING").length;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-[11px] text-slate-400" role="note">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-slate-400" role="note">
       <span className="font-semibold text-slate-300">Piyasa koruması — tüm filoda aynı politika:</span>
       <span className="num">
         {permissive > 0 ? `${permissive} koruma uyarı+izin` : "tüm korumalar ZORUNLU"} · DD kesici{" "}
@@ -171,7 +190,7 @@ function EntryTriggerNote({ bot, compact }: { bot: BotRow; compact?: boolean }) 
   const rawTitle = sched ? `Ham değer: ${t}` : undefined;
   if (compact) {
     return (
-      <div className={cn("num mt-1 text-[10px] font-semibold", bot.stats.entry_trigger_met ? "text-emerald-400" : "text-amber-400")} title={rawTitle}>
+      <div className={cn("num mt-1 text-xs font-semibold", bot.stats.entry_trigger_met ? "text-emerald-400" : "text-amber-400")} title={rawTitle}>
         {shown}
         {!bot.stats.entry_trigger_met && " · bekliyor"}
       </div>
@@ -180,7 +199,7 @@ function EntryTriggerNote({ bot, compact }: { bot: BotRow; compact?: boolean }) 
   return (
     <div
       className={cn(
-        "mt-2 flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-[10px] font-semibold",
+        "mt-2 flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs font-semibold",
         bot.stats.entry_trigger_met
           ? "border-emerald-500/40 bg-emerald-500/5 text-emerald-300"
           : "border-amber-500/40 bg-amber-500/5 text-amber-300",
@@ -285,7 +304,7 @@ export function FleetTape() {
             <div
               key={`${t.ts}-${t.botId}-${i}`}
               title={`rol: ${t.role} · komisyon: ${fmtFrac(t.fee)}`}
-              className="num flex items-center gap-2 rounded px-2 py-1 text-[11px] hover:bg-surface-2"
+              className="num flex items-center gap-2 rounded px-2 py-1 text-xs hover:bg-surface-2"
             >
               <span className="shrink-0 text-slate-500">{fmtTimeShort(t.ts)}</span>
               <span className="min-w-0 flex-1 truncate text-slate-200">{t.botName}</span>
@@ -373,7 +392,6 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
   const pausedBots = useMemo(() => bots.filter((b) => b.status === "PAUSED"), [bots]);
 
   const shown = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase("tr");
     let list = bots;
     if (modeF !== "ALL") list = list.filter((b) => botModeFilter(b) === modeF);
     if (hedgeOnly) list = list.filter((b) => HEDGE_KINDS.has(b.kind));
@@ -394,7 +412,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
       list = list.filter((b) => b.status === "STOPPED");
     }
     if (statusF !== "ALL") list = list.filter((b) => b.status === statusF);
-    if (q) list = list.filter((b) => b.name.toLocaleLowerCase("tr").includes(q) || b.symbol.toLocaleLowerCase("tr").includes(q));
+    list = list.filter((b) => searchMatches(query, [b.name, b.symbol]));
     if (view === "cards") {
       const pnl = (b: BotRow) => fracToNum(b.stats.realized_gross) ?? 0;
       list = [...list].sort((a, b) => {
@@ -640,32 +658,34 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
         title={`Bot Filosu (${shown.length}${shown.length !== bots.length ? ` / ${bots.length}` : ""})`}
         icon={<Bot className="h-4 w-4 text-slate-500" aria-hidden />}
         right={
+          /* UIX inceleme 2026-12-08 (F1.5): dokunma hedefi. Araç çubuğu ve kart
+             düğmeleri 32–36 px'ydi (WCAG 2.5.8 hedefi 44 px). Dokunmatik ekranda
+             (md altı) 44 px; masaüstünde yoğunluk değişmez. */
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Ara: bot / sembol"
               aria-label="Filo arama (bot adı veya sembol)"
-              className="h-9 w-36 rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-[11px] text-slate-200 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/40"
+              className="h-11 w-36 rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/40 md:h-9"
             />
             <select
               value={statusF}
               onChange={(e) => setStatusF(e.target.value as typeof statusF)}
               aria-label="Durum filtresi"
-              className="h-9 rounded-lg border border-border-strong bg-surface px-2 text-[11px] font-semibold text-slate-300"
+              className="h-11 rounded-lg border border-border-strong bg-surface px-2 text-xs font-semibold text-slate-300 md:h-9"
             >
               <option value="ALL">Durum: Tümü</option>
-              <option value="RUNNING">Running</option>
-              <option value="PAUSED">Paused</option>
-              <option value="FROZEN">Frozen</option>
-              <option value="STOPPED">Stopped</option>
+              {(["RUNNING", "PAUSED", "FROZEN", "STOPPED"] as const).map((status) => (
+                <option key={status} value={status}>{botStatusLabel(status)}</option>
+              ))}
             </select>
             {view === "cards" && (
               <select
                 value={cardSort}
                 onChange={(e) => setCardSort(e.target.value as typeof cardSort)}
                 aria-label="Kart sıralaması"
-                className="h-9 rounded-lg border border-border-strong bg-surface px-2 text-[11px] font-semibold text-slate-300"
+                className="h-11 rounded-lg border border-border-strong bg-surface px-2 text-xs font-semibold text-slate-300 md:h-9"
               >
                 <option value="impact">Sırala: K/Z büyüklüğü</option>
                 <option value="pnl-desc">K/Z: kâr → zarar</option>
@@ -679,8 +699,8 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
               title="Yalnız hedge botları göster (HEDGE_PROTECTIVE + HEDGE_DUAL)"
               onClick={() => setHedgeOnly((v) => !v)}
               className={hedgeOnly
-                ? "num rounded-lg border border-amber-500/50 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300"
-                : "num rounded-lg border border-border-strong px-2.5 py-1 text-[11px] font-semibold text-slate-400 hover:text-slate-200"}
+                ? "num min-h-11 rounded-lg border border-amber-500/50 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-300 md:min-h-9"
+                : "num min-h-11 rounded-lg border border-border-strong px-2.5 py-1 text-xs font-semibold text-slate-400 hover:text-slate-200 md:min-h-9"}
             >
               🛡 Hedge{hedgeCount > 0 ? ` (${hedgeCount})` : ""}
             </button>
@@ -689,7 +709,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
               aria-label="Kart görünümü"
               onClick={() => setView("cards")}
               className={cn(
-                "flex h-9 w-9 items-center justify-center rounded-md transition-colors",
+                "flex h-11 w-11 items-center justify-center rounded-md transition-colors md:h-9 md:w-9",
                 view === "cards" ? "bg-secondary text-slate-100" : "text-slate-500 hover:text-slate-300",
               )}
             >
@@ -699,7 +719,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
               aria-label="Tablo görünümü"
               onClick={() => setView("table")}
               className={cn(
-                "flex h-9 w-9 items-center justify-center rounded-md transition-colors",
+                "flex h-11 w-11 items-center justify-center rounded-md transition-colors md:h-9 md:w-9",
                 view === "table" ? "bg-secondary text-slate-100" : "text-slate-500 hover:text-slate-300",
               )}
             >
@@ -719,19 +739,19 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
               <span className="text-xs font-bold text-emerald-200">bot seçili</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button size="sm" variant="outline" className="min-h-8 border-emerald-500/50 text-xs text-emerald-300 hover:bg-emerald-500/20" onClick={() => bulkAction("START", "Toplu Başlat")}>
+              <Button size="sm" variant="outline" className="min-h-11 md:min-h-8 border-emerald-500/50 text-xs text-emerald-300 hover:bg-emerald-500/20" onClick={() => bulkAction("START", "Toplu Başlat")}>
                 <Play className="mr-1 h-3.5 w-3.5" aria-hidden /> Başlat
               </Button>
-              <Button size="sm" variant="outline" className="min-h-8 border-amber-500/50 text-xs text-amber-300 hover:bg-amber-500/20" onClick={() => bulkAction("PAUSE", "Toplu Duraklat")}>
+              <Button size="sm" variant="outline" className="min-h-11 md:min-h-8 border-amber-500/50 text-xs text-amber-300 hover:bg-amber-500/20" onClick={() => bulkAction("PAUSE", "Toplu Duraklat")}>
                 <Pause className="mr-1 h-3.5 w-3.5" aria-hidden /> Duraklat
               </Button>
-              <Button size="sm" variant="outline" className="min-h-8 border-cyan-500/50 text-xs text-cyan-300 hover:bg-cyan-500/20" onClick={() => bulkAction("FREEZE", "Toplu Dondur")}>
+              <Button size="sm" variant="outline" className="min-h-11 md:min-h-8 border-cyan-500/50 text-xs text-cyan-300 hover:bg-cyan-500/20" onClick={() => bulkAction("FREEZE", "Toplu Dondur")}>
                 <Snowflake className="mr-1 h-3.5 w-3.5" aria-hidden /> Dondur
               </Button>
-              <Button size="sm" variant="outline" className="min-h-8 border-rose-500/50 text-xs text-rose-300 hover:bg-rose-500/20" onClick={() => bulkAction("CLOSE_ALL", "Toplu Kapat")}>
+              <Button size="sm" variant="outline" className="min-h-11 md:min-h-8 border-rose-500/50 text-xs text-rose-300 hover:bg-rose-500/20" onClick={() => bulkAction("CLOSE_ALL", "Toplu Kapat")}>
                 <XCircle className="mr-1 h-3.5 w-3.5" aria-hidden /> Kapat
               </Button>
-              <Button size="sm" variant="ghost" className="min-h-8 text-xs text-slate-400 hover:text-slate-200" onClick={() => setSelected(new Set())}>
+              <Button size="sm" variant="ghost" className="min-h-11 md:min-h-8 text-xs text-slate-400 hover:text-slate-200" onClick={() => setSelected(new Set())}>
                 Seçimi temizle
               </Button>
             </div>
@@ -739,8 +759,8 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
         )}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/60 px-3 py-2.5">
           <div className="min-w-44">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-300">Çalışma modu</div>
-            <p className="mt-0.5 text-[10px] text-slate-500">Filtre botların mevcut modunu değiştirmez.</p>
+            <div className="text-xs font-bold uppercase tracking-widest text-slate-300">Çalışma modu</div>
+            <p className="mt-0.5 text-xs text-slate-500">Filtre botların mevcut modunu değiştirmez.</p>
           </div>
           <div role="group" aria-label="Filo çalışma modu filtresi" className="flex flex-wrap items-center gap-1.5">
             {([
@@ -776,7 +796,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                   type="button"
                   aria-pressed={active}
                   onClick={() => changeModeFilter(option.mode)}
-                  className={cn("rounded-lg border px-3 py-1.5 text-[11px] font-bold transition-colors", tone)}
+                  className={cn("rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors", tone)}
                 >
                   {option.label} <span className="num ml-1 opacity-80">{option.count}</span>
                 </button>
@@ -791,7 +811,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
               type="button"
               onClick={() => setSmartF("ALL")}
               className={cn(
-                "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                "rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors",
                 smartF === "ALL" ? "border-slate-400 bg-secondary text-slate-100" : "border-border text-slate-400 hover:text-slate-200"
               )}
             >
@@ -801,7 +821,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
               type="button"
               onClick={() => setSmartF("OPEN_DEAL")}
               className={cn(
-                "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                "rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors",
                 smartF === "OPEN_DEAL"
                   ? "border-cyan-500/60 bg-cyan-500/15 text-cyan-300"
                   : "border-border text-slate-400 hover:text-slate-200",
@@ -813,7 +833,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
               type="button"
               onClick={() => setSmartF("BAG_HOLDING")}
               className={cn(
-                "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                "rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors",
                 smartF === "BAG_HOLDING"
                   ? "border-amber-500/60 bg-amber-500/15 text-amber-300"
                   : bagHoldingCount > 0
@@ -827,7 +847,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
               type="button"
               onClick={() => setSmartF("RISK_MARGIN")}
               className={cn(
-                "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                "rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors",
                 smartF === "RISK_MARGIN"
                   ? "border-rose-500/60 bg-rose-500/15 text-rose-300"
                   : riskMarginCount > 0
@@ -841,7 +861,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
               type="button"
               onClick={() => setSmartF("HALT_WARN")}
               className={cn(
-                "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                "rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors",
                 smartF === "HALT_WARN"
                   ? "border-amber-500/60 bg-amber-500/15 text-amber-300"
                   : haltWarnCount > 0
@@ -855,7 +875,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
               type="button"
               onClick={() => setSmartF("STOPPED")}
               className={cn(
-                "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                "rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors",
                 smartF === "STOPPED" ? "border-slate-400 bg-secondary text-slate-100" : "border-border text-slate-400 hover:text-slate-200"
               )}
             >
@@ -874,7 +894,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                   setSelected(new Set(shown.map((b) => b.id)));
                 }
               }}
-              className="rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-slate-300 transition-colors hover:bg-secondary hover:text-white"
+              className="rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-slate-300 transition-colors hover:bg-secondary hover:text-white"
             >
               {selected.size === shown.length && shown.length > 0 ? "Seçimi Kaldır" : `Tümünü Seç (${shown.length})`}
             </button>
@@ -882,7 +902,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
               <button
                 type="button"
                 onClick={handleBulkPauseAll}
-                className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300 transition-colors hover:bg-amber-500/20"
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/20"
                 title="Çalışan tüm botları duraklat"
               >
                 <Pause className="h-3 w-3" /> Tümünü Duraklat ({runningBots.length})
@@ -892,7 +912,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
               <button
                 type="button"
                 onClick={handleBulkResumeAll}
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/20"
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/20"
                 title="Duraklatılmış tüm botları başlat"
               >
                 <Play className="h-3 w-3" /> Tümünü Başlat ({pausedBots.length})
@@ -949,8 +969,8 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                 >
                   {modeF === "PAPER" ? "PAPER bot oluştur" : modeF === "EXCHANGE_SANDBOX" ? "Demo/Testnet botu kur" : "Mainnet LIVE bot kur"}
                 </Button>
-                {modeF === "EXCHANGE_SANDBOX" && <p className="max-w-md text-center text-[10px] text-cyan-300/80">Emirler seçili borsanın sanal Demo/Testnet hesabına gider.</p>}
-                {modeF === "MAINNET" && <p className="max-w-md text-center text-[10px] text-amber-400/80">Gerçek fon riski vardır; sihirbaz ve motorun mainnet güvenlik kapıları uygulanır.</p>}
+                {modeF === "EXCHANGE_SANDBOX" && <p className="max-w-md text-center text-xs text-cyan-300/80">Emirler seçili borsanın sanal Demo/Testnet hesabına gider.</p>}
+                {modeF === "MAINNET" && <p className="max-w-md text-center text-xs text-amber-400/80">Gerçek fon riski vardır; sihirbaz ve motorun mainnet güvenlik kapıları uygulanır.</p>}
               </div>
             )}
           </>
@@ -962,6 +982,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
             {shown.map((b, i) => (
               <motion.div
                 key={b.id}
+                data-bot-id={b.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.22, delay: i * 0.04 }}
@@ -995,7 +1016,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                           b.config?.max_safety_orders != null &&
                           b.stats.safety_triggered >= b.config.max_safety_orders && (
                             <span
-                              className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 ring-1 ring-amber-500/40"
+                              className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-xs font-bold text-amber-300 ring-1 ring-amber-500/40"
                               title="Tüm güvenlik emirleri doldu (Kademe tükendi). Fiyat dönene veya Add Funds eklenene kadar beklemede."
                             >
                               ⚠️ KADEME TÜKENDİ
@@ -1010,12 +1031,12 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                   {b.kernelHalted ? (
                     <div className="flex shrink-0 flex-col items-end gap-0.5">
                       <span
-                        className="rounded border border-rose-500/60 bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-rose-400"
+                        className="rounded border border-rose-500/60 bg-rose-500/10 px-2 py-0.5 text-xs font-bold tracking-wider text-rose-400"
                         title={b.kernelHaltedReason || "Kernel kalıcı halt — RESET_KERNEL ile açılır"}
                       >
                         KERNEL HALT
                       </span>
-                      <span className="text-[9px] font-semibold tracking-wide text-slate-500" title="Yürütücü durdu; sıfırlanana kadar emir üretilmez">
+                      <span className="text-xs font-semibold tracking-wide text-slate-500" title="Yürütücü durdu; sıfırlanana kadar emir üretilmez">
                         yeniden başlatma bekliyor
                       </span>
                     </div>
@@ -1056,7 +1077,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                     <div
                       className={cn(
                         "font-semibold",
-                        (fracToNum(b.stats.realized_gross) ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400",
+                        pnlTextClass(b.stats.realized_gross),
                       )}
                     >
                       {fmtUsdSigned(b.stats.realized_gross)}
@@ -1089,7 +1110,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                 {/* Faz 25 (UIX-43) / Faz 27: kaldıraçlı botta marj erimesi
                     vurgusu — izole marjda M07 likidasyonu ~%100 IM erimesi;
                     %50 eşiği aşan kartta kırmızı uyarı (arda1 vakası dersi). */}
-                <MarginErodeBadge bot={b} />
+                <MarginErodeBadge bot={b} onInspect={onInspect} />
 
                 <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border pt-3">
                   {/* Faz 27 (O-2): KERNEL HALT kurtarması yalnız Studio'da
@@ -1099,7 +1120,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                     <Button
                       size="sm"
                       variant="outline"
-                      className="min-h-9 flex-1 border-rose-500/60 text-rose-300 hover:bg-rose-500/10"
+                      className="min-h-11 md:min-h-9 flex-1 border-rose-500/60 text-rose-300 hover:bg-rose-500/10"
                       disabled={busyId === b.id}
                       title={b.kernelHaltedReason || "Kernel kalıcı halt — sıfırlanınca bot sonraki kapalı bardan warmup ile devam eder"}
                       onClick={() =>
@@ -1114,7 +1135,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                     </Button>
                   )}
                   {/* Faz 24: toplu seçim checkbox'ı */}
-                  <label className="flex min-h-9 items-center gap-1.5 rounded-md border border-border px-2.5" aria-label={`${b.name} toplu seçim`}>
+                  <label className="flex min-h-11 items-center gap-1.5 rounded-md border border-border px-2.5 md:min-h-9" aria-label={`${b.name} toplu seçim`}>
                     <input
                       type="checkbox"
                       checked={selected.has(b.id)}
@@ -1129,7 +1150,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                       className="h-3.5 w-3.5 accent-emerald-500"
                     />
                   </label>
-                  <Button size="sm" className="min-h-9 flex-1 bg-emerald-500/90 text-[#04150e] hover:bg-emerald-500" onClick={() => onInspect(b.id)}>
+                  <Button size="sm" className="min-h-11 md:min-h-9 flex-1 bg-emerald-500/90 text-[#04150e] hover:bg-emerald-500" onClick={() => onInspect(b.id)}>
                     <Eye className="h-3.5 w-3.5" aria-hidden />
                     İncele
                   </Button>
@@ -1137,7 +1158,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                     <Button
                       size="sm"
                       variant="outline"
-                      className="min-h-9 border-amber-500/40 text-amber-400 hover:bg-amber-500/10 hover:text-amber-300"
+                      className="min-h-11 md:min-h-9 border-amber-500/40 text-amber-400 hover:bg-amber-500/10 hover:text-amber-300"
                       disabled={busyId === b.id}
                       onClick={() => void togglePause(b)}
                     >
@@ -1148,7 +1169,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                     <Button
                       size="sm"
                       variant="outline"
-                      className="min-h-9 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
+                      className="min-h-11 md:min-h-9 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
                       disabled={busyId === b.id}
                       onClick={() => void togglePause(b)}
                     >
@@ -1159,7 +1180,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                     <Button
                       size="sm"
                       variant="outline"
-                      className="min-h-9 border-sky-500/40 text-sky-300 hover:bg-sky-500/10"
+                      className="min-h-11 md:min-h-9 border-sky-500/40 text-sky-300 hover:bg-sky-500/10"
                       disabled={busyId === b.id}
                       onClick={() => void toggleFreeze(b)}
                     >
@@ -1173,7 +1194,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                     <Button
                       size="sm"
                       variant="outline"
-                      className="min-h-9 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
+                      className="min-h-11 md:min-h-9 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
                       disabled={busyId === b.id}
                       onClick={() => resumeBot(b)}
                     >
@@ -1185,7 +1206,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                     <Button
                       size="sm"
                       variant="outline"
-                      className="min-h-9 border-sky-500/40 text-sky-300 hover:bg-sky-500/10 hover:text-sky-200"
+                      className="min-h-11 md:min-h-9 border-sky-500/40 text-sky-300 hover:bg-sky-500/10 hover:text-sky-200"
                       disabled={busyId === b.id}
                       onClick={() => void toggleFreeze(b)}
                     >
@@ -1199,7 +1220,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                     <Button
                       size="sm"
                       variant="outline"
-                      className="min-h-9 border-rose-500/60 bg-rose-500/10 font-bold text-rose-300 hover:bg-rose-500/20"
+                      className="min-h-11 md:min-h-9 border-rose-500/60 bg-rose-500/10 font-bold text-rose-300 hover:bg-rose-500/20"
                       disabled={busyId === b.id}
                       title="Pozisyonu marketten kapat ve botu durdur"
                       onClick={() => void panicClose(b)}
@@ -1211,14 +1232,14 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                     bot={b}
                     onClose={executeCloseAll}
                     disabled={busyId === b.id || closeAllDialogId !== null && closeAllDialogId !== b.id}
-                    triggerClassName="min-h-9 border-border-strong text-slate-300 hover:bg-secondary"
+                    triggerClassName="min-h-11 md:min-h-9 border-border-strong text-slate-300 hover:bg-secondary"
                   />
                   <DeleteBotDialog
                     bot={b}
                     onRemove={remove}
                     disabled={busyId === b.id}
                     withLabel
-                    triggerClassName="min-h-9 border-rose-500/30 text-rose-400 hover:bg-rose-500/10"
+                    triggerClassName="min-h-11 md:min-h-9 border-rose-500/30 text-rose-400 hover:bg-rose-500/10"
                   />
                 </div>
               </motion.div>
@@ -1229,16 +1250,16 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
             <Table>
               <TableHeader className="sticky top-0 z-10 bg-surface">
                 <TableRow className="hover:bg-transparent border-border">
-                  <TableHead className="h-9 text-[11px] text-slate-400" aria-sort={sortKey === "name" ? (sortDir === 1 ? "ascending" : "descending") : "none"}>{sortTh("name", "AD")}</TableHead>
-                  <TableHead className="h-9 text-[11px] text-slate-400">STRATEJİ</TableHead>
-                  <TableHead className="h-9 text-[11px] text-slate-400" aria-sort={sortKey === "status" ? (sortDir === 1 ? "ascending" : "descending") : "none"}>{sortTh("status", "DURUM")}</TableHead>
-                  <TableHead className="h-9 text-[11px] text-slate-400">RİSK</TableHead>
-                  <TableHead className="h-9 text-right text-[11px] text-slate-400">POZİSYON</TableHead>
-                  <TableHead className="h-9 text-right text-[11px] text-slate-400">ORT.</TableHead>
-                  <TableHead className="h-9 text-right text-[11px] text-slate-400">TP</TableHead>
-                  <TableHead className="h-9 text-right text-[11px] text-slate-400">W/L</TableHead>
-                  <TableHead className="h-9 text-right text-[11px] text-slate-400" aria-sort={sortKey === "pnl" ? (sortDir === 1 ? "ascending" : "descending") : "none"}>{sortTh("pnl", "KÂR/ZARAR")}</TableHead>
-                  <TableHead className="h-9 text-right text-[11px] text-slate-400">İŞLEM</TableHead>
+                  <TableHead className="h-9 text-xs text-slate-400" aria-sort={sortKey === "name" ? (sortDir === 1 ? "ascending" : "descending") : "none"}>{sortTh("name", "AD")}</TableHead>
+                  <TableHead className="h-9 text-xs text-slate-400">STRATEJİ</TableHead>
+                  <TableHead className="h-9 text-xs text-slate-400" aria-sort={sortKey === "status" ? (sortDir === 1 ? "ascending" : "descending") : "none"}>{sortTh("status", "DURUM")}</TableHead>
+                  <TableHead className="h-9 text-xs text-slate-400">RİSK</TableHead>
+                  <TableHead className="h-9 text-right text-xs text-slate-400">POZİSYON</TableHead>
+                  <TableHead className="h-9 text-right text-xs text-slate-400">ORT.</TableHead>
+                  <TableHead className="h-9 text-right text-xs text-slate-400">TP</TableHead>
+                  <TableHead className="h-9 text-right text-xs text-slate-400">W/L</TableHead>
+                  <TableHead className="h-9 text-right text-xs text-slate-400" aria-sort={sortKey === "pnl" ? (sortDir === 1 ? "ascending" : "descending") : "none"}>{sortTh("pnl", "KÂR/ZARAR")}</TableHead>
+                  <TableHead className="h-9 text-right text-xs text-slate-400">İŞLEM</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1248,7 +1269,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                       <button className="text-left text-xs font-semibold text-slate-100 hover:text-emerald-400" onClick={() => onInspect(b.id)}>
                         {b.name}
                       </button>
-                      <div className="num text-[10px] text-slate-400">{b.symbol}</div>
+                      <div className="num text-xs text-slate-400">{b.symbol}</div>
                     </TableCell>
                     <TableCell className="py-2">
                       <BotIdentityBadges bot={b} />
@@ -1257,7 +1278,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                       {/* UIX-26: HALT birincil — RUNNING'e yeşil rozetle eşitlenmez */}
                       {b.kernelHalted ? (
                         <span
-                          className="inline-flex rounded border border-rose-500/60 bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-rose-400"
+                          className="inline-flex rounded border border-rose-500/60 bg-rose-500/10 px-2 py-0.5 text-xs font-bold tracking-wider text-rose-400"
                           title={b.kernelHaltedReason || "Kernel kalıcı halt — RESET_KERNEL ile açılır"}
                         >
                           KERNEL HALT
@@ -1271,7 +1292,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                       {(b.warnings?.length ?? 0) > 0 ? (
                         <RiskWarningBadge bot={b} />
                       ) : (
-                        <span className="text-[10px] text-slate-400">—</span>
+                        <span className="text-xs text-slate-400">—</span>
                       )}
                     </TableCell>
                     <TableCell className="num py-2 text-right text-slate-200">{fmtFrac(b.stats.position_qty)}</TableCell>
@@ -1283,27 +1304,27 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
                     <TableCell
                       className={cn(
                         "num py-2 text-right font-semibold",
-                        (fracToNum(b.stats.realized_gross) ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400",
+                        pnlTextClass(b.stats.realized_gross),
                       )}
                     >
                       {fmtUsdSigned(b.stats.realized_gross)}
                     </TableCell>
                     <TableCell className="py-2">
                       <div className="flex justify-end gap-1">
-                        <Button size="sm" variant="outline" className="min-h-8 border-border-strong px-2 text-slate-300 hover:bg-secondary" onClick={() => onInspect(b.id)}>
+                        <Button size="sm" variant="outline" className="min-h-11 md:min-h-8 border-border-strong px-2 text-slate-300 hover:bg-secondary" onClick={() => onInspect(b.id)}>
                           <Eye className="h-3.5 w-3.5" aria-hidden />
                         </Button>
                         <CloseAllDialog
                           bot={b}
                           onClose={executeCloseAll}
                           disabled={busyId === b.id || closeAllDialogId !== null && closeAllDialogId !== b.id}
-                          triggerClassName="min-h-8 border-border-strong px-2 text-slate-300 hover:bg-secondary"
+                          triggerClassName="min-h-11 md:min-h-8 border-border-strong px-2 text-slate-300 hover:bg-secondary"
                         />
                         <DeleteBotDialog
                           bot={b}
                           onRemove={remove}
                           disabled={busyId === b.id}
-                          triggerClassName="min-h-8 border-rose-500/30 px-2 text-rose-400 hover:bg-rose-500/10"
+                          triggerClassName="min-h-11 md:min-h-8 border-rose-500/30 px-2 text-rose-400 hover:bg-rose-500/10"
                         />
                       </div>
                     </TableCell>
@@ -1343,7 +1364,7 @@ export function Fleet({ onInspect, onNewBot }: { onInspect: (id: string) => void
         </AlertDialogContent>
       </AlertDialog>
 
-      <p className="flex items-center gap-1.5 text-[11px] text-slate-400">
+      <p className="flex items-center gap-1.5 text-xs text-slate-400">
         <ScrollText className="h-3.5 w-3.5" aria-hidden />
         Duraklatılmış botlar pozisyonlarını korur; yeni emir üretilmez. Silinen botların geçmişi geri alınamaz.
         Risk bütçesi için Backtest Lab&apos;deki VaR paneline bakın.

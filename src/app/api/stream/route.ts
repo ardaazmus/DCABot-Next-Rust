@@ -58,6 +58,10 @@ export async function GET(req: Request) {
   // başlatıcı UI'a ENGINE_API_KEY verir; Next .env'den yükleyebildiği eski
   // DCA_API_KEY değerini öncelemek motor kimliğini bozup SSE'yi 401 döndürür.
   const key = process.env.ENGINE_API_KEY || process.env.DCA_API_KEY || "";
+  // Denetim 2026-12-30 (F-38): tarayıcı EventSource otomatik yeniden bağlanmada son olay
+  // kimliğini `Last-Event-ID` ile gönderir; motor bu değerle events tablosundan replay
+  // yapar. Başlık iletilmezse kopuş sonrası kaçan olaylar geri oynatılamaz.
+  const lastEventId = req.headers.get("last-event-id");
   let upstream: Response;
   try {
     upstream = await fetch(target, {
@@ -66,6 +70,7 @@ export async function GET(req: Request) {
       headers: {
         Accept: "text/event-stream",
         ...(key ? { Authorization: `Bearer ${key}` } : {}),
+        ...(lastEventId ? { "Last-Event-ID": lastEventId } : {}),
       },
     });
   } catch {

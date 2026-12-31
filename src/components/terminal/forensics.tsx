@@ -88,16 +88,16 @@ function ForensicsTracesForBot({ botId }: { botId: string }) {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
           <GitBranch className="h-3.5 w-3.5" aria-hidden /> Tick İzleri
         </p>
-        <button onClick={() => void loadTraces()} className="text-[11px] text-cyan-400 hover:text-cyan-300">
+        <button onClick={() => void loadTraces()} className="text-xs text-cyan-400 hover:text-cyan-300">
           Yenile
         </button>
       </div>
-      {loadError && <p className="text-[11px] text-rose-400">{loadError}</p>}
+      {loadError && <p className="text-xs text-rose-400">{loadError}</p>}
       {traces !== null && traces.length === 0 && (
-        <p className="rounded-lg border border-border bg-surface p-3 text-[11px] leading-relaxed text-slate-400">
+        <p className="rounded-lg border border-border bg-surface p-3 text-xs leading-relaxed text-slate-400">
           Bu botta henüz izli tick yok — izler bot çalışırken her poll&apos;da yazılır (göç-öncesi
           olaylar izsizdir, aşağıdaki kayıtlarda görünür).
         </p>
@@ -113,19 +113,19 @@ function ForensicsTracesForBot({ botId }: { botId: string }) {
                   aria-expanded={open}
                   className="flex w-full items-center gap-2 px-2.5 py-2 text-left"
                 >
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-200">{t.traceId}</span>
-                  <span className="num shrink-0 text-[10px] text-slate-400">{t.eventCount} olay</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-200">{t.traceId}</span>
+                  <span className="num shrink-0 text-xs text-slate-400">{t.eventCount} olay</span>
                   {t.errorCount > 0 && (
-                    <span className="shrink-0 rounded border border-rose-500/40 bg-rose-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-400">
+                    <span className="shrink-0 rounded border border-rose-500/40 bg-rose-500/10 px-1.5 py-0.5 font-mono text-xs font-bold text-rose-400">
                       {t.errorCount} hata
                     </span>
                   )}
-                  <span className="num shrink-0 text-[10px] text-slate-400">{t.totalMs}ms</span>
+                  <span className="num shrink-0 text-xs text-slate-400">{t.totalMs}ms</span>
                 </button>
                 {open && (
                   <div className="border-t border-border px-2.5 py-2">
                     {eventsBusy ? (
-                      <p className="flex items-center gap-2 py-2 text-[11px] text-slate-400">
+                      <p className="flex items-center gap-2 py-2 text-xs text-slate-400">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> Olaylar yükleniyor…
                       </p>
                     ) : events !== null && events.length > 0 ? (
@@ -133,7 +133,7 @@ function ForensicsTracesForBot({ botId }: { botId: string }) {
                         {events.map((e) => {
                           const off = totalMs > 0 ? Math.min(100, Math.max(0, ((e.ts - events[0].ts) / totalMs) * 100)) : 0;
                           return (
-                            <li key={e.id} className="flex items-center gap-2 text-[11px]">
+                            <li key={e.id} className="flex items-center gap-2 text-xs">
                               <span className="num w-14 shrink-0 text-slate-500">{fmtTimeShort(e.ts)}</span>
                               <span className="relative h-3 min-w-0 flex-1 rounded bg-[#1a2233]" aria-hidden>
                                 <span
@@ -141,14 +141,14 @@ function ForensicsTracesForBot({ botId }: { botId: string }) {
                                   style={{ left: `${off}%` }}
                                 />
                               </span>
-                              <span className="shrink-0 rounded bg-secondary px-1 font-mono text-[10px] text-cyan-400">{e.gate}</span>
+                              <span className="shrink-0 rounded bg-secondary px-1 font-mono text-xs text-cyan-400">{e.gate}</span>
                               <span className="min-w-0 flex-1 truncate text-slate-400" title={e.message}>{e.message}</span>
                             </li>
                           );
                         })}
                       </ol>
                     ) : (
-                      <p className="py-1 text-[11px] text-slate-400">Olay yok.</p>
+                      <p className="py-1 text-xs text-slate-400">Olay yok.</p>
                     )}
                   </div>
                 )}

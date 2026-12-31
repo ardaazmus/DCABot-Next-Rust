@@ -144,6 +144,12 @@ export interface DealsSummary {
   winRate: number;
   profitFactor?: number;
   avgDealProfit?: number;
+  /** Motor ≥ 2026-12-08: brüt kâr / brüt zarar ve işlem başına ortalamalar — defterin
+   *  "neden" satırı bunlarla açıklama kurar. Eski motorda yoktur (alanlar isteğe bağlı). */
+  grossProfit?: number;
+  grossLoss?: number;
+  avgWin?: number;
+  avgLoss?: number;
 }
 
 export interface DealsResponse {

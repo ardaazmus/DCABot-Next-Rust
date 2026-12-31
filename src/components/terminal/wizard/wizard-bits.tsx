@@ -33,7 +33,7 @@ export function WizardSection({
       <header className="mb-3 flex items-center gap-2">
         <span
           className={cn(
-            "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold",
+            "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold",
             valid ? "bg-emerald-500 text-[#04150e]" : "bg-secondary text-slate-400",
           )}
           aria-hidden
@@ -41,7 +41,7 @@ export function WizardSection({
           {valid ? <Check className="h-3.5 w-3.5" aria-hidden /> : n}
         </span>
         <h3 className="text-sm font-bold text-slate-200">{`${n}. ${title}`}</h3>
-        {valid && <span className="ml-auto text-[10px] font-semibold text-emerald-500">TAMAM</span>}
+        {valid && <span className="ml-auto text-xs font-semibold text-emerald-500">TAMAM</span>}
       </header>
       {children}
     </section>
@@ -114,7 +114,7 @@ export function Stat({ label, value, tone = "slate" }: { label: string; value: s
   }[tone];
   return (
     <div className="rounded-lg border border-border bg-surface p-3">
-      <div className="truncate text-[10px] uppercase tracking-wider text-slate-400">{label}</div>
+      <div className="truncate text-xs uppercase tracking-wider text-slate-400">{label}</div>
       <div className={cn("num mt-1 truncate text-sm font-semibold", cls)}>{value}</div>
     </div>
   );
@@ -151,7 +151,7 @@ export function GateChip({ state, label, title }: { state: GateState; label: str
   return (
     <span
       title={title}
-      className={cn("inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold", m.cls)}
+      className={cn("inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-semibold", m.cls)}
     >
       {m.icon}
       {label} {m.text}
@@ -170,12 +170,12 @@ export function GateRow({ code, desc, state, note }: { code: string; desc: strin
       <span className="min-w-0 flex-1 text-slate-400">
         {desc}
         {note && (
-          <span className="block truncate text-[10px] text-slate-400" title={note}>
+          <span className="block truncate text-xs text-slate-400" title={note}>
             {note}
           </span>
         )}
       </span>
-      <span className={cn("shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-bold", m.cls)}>{m.text}</span>
+      <span className={cn("shrink-0 rounded border px-1.5 py-0.5 text-xs font-bold", m.cls)}>{m.text}</span>
     </li>
   );
 }

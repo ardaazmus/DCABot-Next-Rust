@@ -83,7 +83,7 @@ export function AuthDialog({ onAuthenticated }: { onAuthenticated: () => void })
           </Button>
         </form>
 
-        <p className="text-center text-[10px] text-slate-500">
+        <p className="text-center text-xs text-slate-500">
           Savunma derinliği: Oturum açılmadıkça motor API çağrıları yapılamaz.
         </p>
       </DialogContent>

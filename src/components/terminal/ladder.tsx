@@ -52,13 +52,13 @@ export function LadderTable({
       <Table>
         <TableHeader className="sticky top-0 z-10 bg-surface">
           <TableRow className="hover:bg-transparent border-border">
-            <TableHead className="h-9 text-[11px] text-slate-400">SEVİYE</TableHead>
-            <TableHead className="h-9 text-right text-[11px] text-slate-400">FİYAT</TableHead>
-            <TableHead className="h-9 text-right text-[11px] text-slate-400">MİKTAR</TableHead>
-            <TableHead className="h-9 text-right text-[11px] text-slate-400">NOTIONAL</TableHead>
-            <TableHead className="h-9 text-right text-[11px] text-slate-400">KÜM. SAPMA</TableHead>
-            {hasAvg && <TableHead className="h-9 text-right text-[11px] text-slate-400">ORT. (WAC)</TableHead>}
-            <TableHead className="h-9 text-right text-[11px] text-slate-400">DURUM</TableHead>
+            <TableHead className="h-9 text-xs text-slate-400">SEVİYE</TableHead>
+            <TableHead className="h-9 text-right text-xs text-slate-400">FİYAT</TableHead>
+            <TableHead className="h-9 text-right text-xs text-slate-400">MİKTAR</TableHead>
+            <TableHead className="h-9 text-right text-xs text-slate-400">NOTIONAL</TableHead>
+            <TableHead className="h-9 text-right text-xs text-slate-400">KÜM. SAPMA</TableHead>
+            {hasAvg && <TableHead className="h-9 text-right text-xs text-slate-400">ORT. (WAC)</TableHead>}
+            <TableHead className="h-9 text-right text-xs text-slate-400">DURUM</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -98,24 +98,24 @@ export function LadderTable({
                   {slBeyond ? (
                     /* UIX-31: SL tetiklenmeden dolmayacak seviye — beklenen durum,
                        alarm değil; kırmızı yerine nötr gri. */
-                    <Badge variant="outline" className="border-border-strong bg-surface text-[10px] text-slate-400" title="SL bu fiyatın ötesinde — SL tetiklenmeden bu seviye dolmaz (beklenen davranış)">
+                    <Badge variant="outline" className="border-border-strong bg-surface text-xs text-slate-400" title="SL bu fiyatın ötesinde — SL tetiklenmeden bu seviye dolmaz (beklenen davranış)">
                       {dir === "short" ? "SL ÜSTÜNDE" : "SL ALTINDA"}
                     </Badge>
                   ) : unreachable ? (
-                    <Badge variant="outline" className="border-rose-500/40 bg-rose-500/10 text-[10px] text-rose-400">
+                    <Badge variant="outline" className="border-rose-500/40 bg-rose-500/10 text-xs text-rose-400">
                       <AlertTriangle className="mr-1 h-3 w-3" aria-hidden />
                       M20 ULAŞILAMAZ
                     </Badge>
                   ) : triggered ? (
-                    <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-400">
+                    <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-xs text-emerald-400">
                       TETİKLENDİ
                     </Badge>
                   ) : isCurrent || r.armed ? (
-                    <Badge variant="outline" className="border-cyan-500/50 bg-cyan-500/10 text-[10px] text-cyan-300">
+                    <Badge variant="outline" className="border-cyan-500/50 bg-cyan-500/10 text-xs text-cyan-300">
                       {isGrid ? "ARMED" : "SIRADAKİ"}
                     </Badge>
                   ) : (
-                    <span className="text-[10px] text-slate-400">BEKLEMEDE</span>
+                    <span className="text-xs text-slate-400">BEKLEMEDE</span>
                   )}
                 </TableCell>
               </TableRow>
@@ -136,11 +136,11 @@ export function MeshTable({ rows }: { rows: LadderRow[] }) {
       <Table>
         <TableHeader className="sticky top-0 z-10 bg-surface">
           <TableRow className="hover:bg-transparent border-border">
-            <TableHead className="h-9 text-[11px] text-slate-400">SEVİYE</TableHead>
-            <TableHead className="h-9 text-right text-[11px] text-slate-400">FİYAT</TableHead>
-            <TableHead className="h-9 text-right text-[11px] text-slate-400">MİKTAR</TableHead>
-            <TableHead className="h-9 text-right text-[11px] text-slate-400">NOTIONAL</TableHead>
-            <TableHead className="h-9 text-right text-[11px] text-slate-400">DURUM</TableHead>
+            <TableHead className="h-9 text-xs text-slate-400">SEVİYE</TableHead>
+            <TableHead className="h-9 text-right text-xs text-slate-400">FİYAT</TableHead>
+            <TableHead className="h-9 text-right text-xs text-slate-400">MİKTAR</TableHead>
+            <TableHead className="h-9 text-right text-xs text-slate-400">NOTIONAL</TableHead>
+            <TableHead className="h-9 text-right text-xs text-slate-400">DURUM</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -152,11 +152,11 @@ export function MeshTable({ rows }: { rows: LadderRow[] }) {
                 <TableCell className="num py-2 text-right text-slate-400">{fmtFrac(r.notional)}</TableCell>
                 <TableCell className="py-2 text-right">
                   {r.armed ? (
-                  <Badge variant="outline" className="border-cyan-500/50 bg-cyan-500/10 text-[10px] text-cyan-300">
+                  <Badge variant="outline" className="border-cyan-500/50 bg-cyan-500/10 text-xs text-cyan-300">
                     ARMED
                   </Badge>
                 ) : (
-                  <span className="text-[10px] text-slate-400">PASİF</span>
+                  <span className="text-xs text-slate-400">PASİF</span>
                 )}
               </TableCell>
             </TableRow>

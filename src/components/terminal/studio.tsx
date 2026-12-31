@@ -56,7 +56,9 @@ import {
   Spinner,
   StatusPill,
   VenueChip,
+  pnlTextClass,
 } from "@/components/terminal/bits";
+import { warningRemedy } from "@/lib/risk-remedy";
 import { LadderTable } from "@/components/terminal/ladder";
 import { TvChart, type TvPriceLine } from "@/components/terminal/tv-chart";
 import { DealProgressBar } from "@/components/terminal/deal-progress-bar";
@@ -104,7 +106,7 @@ import { useAiConfig } from "@/hooks/use-ai-config";
 function StatCell({ label, value, className }: { label: string; value: React.ReactNode; className?: string }) {
   return (
     <div className={cn("min-w-0 rounded-lg border border-border bg-surface p-3", className)}>
-      <div className="truncate text-[10px] uppercase tracking-wider text-slate-400">{label}</div>
+      <div className="truncate text-xs uppercase tracking-wider text-slate-400">{label}</div>
       <div className="num mt-1 truncate text-sm font-semibold text-slate-100">{value}</div>
     </div>
   );
@@ -166,6 +168,9 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
   const [addFundsOpen, setAddFundsOpen] = useState(false);
   const [addFundsAmount, setAddFundsAmount] = useState("");
   const [addFundsBusy, setAddFundsBusy] = useState(false);
+  /* UIX inceleme 2026-12-08 (F1.7): sekmeler denetimli — uyarıdaki "Çözüm"
+     düğmesi kullanıcıyı ilgili sekmeye (ör. Stop'u düzenle → Ayarlar) taşır. */
+  const [tab, setTab] = useState("genel");
   const { events, loading: eventsLoading } = useBotEvents(botId);
   // Wizard-created bots stash their config in sessionStorage; read lazily per mount.
   const [configHint] = useState<BotConfig | null>(() => {
@@ -505,7 +510,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
             <ModeBadge mode={bot.mode} executionEnvironment={bot.executionEnvironment} />
             <StatusPill status={bot.status} />
           </div>
-          <div className="num mt-0.5 text-[11px] text-slate-400">
+          <div className="num mt-0.5 text-xs text-slate-400">
             {bot.id} · {bot.symbol} · {bot.interval}
           </div>
         </div>
@@ -572,7 +577,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
         </div>
       </div>
 
-      <Tabs defaultValue="genel">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex h-auto w-full flex-wrap gap-1 border-b border-border bg-transparent p-0 pb-1 rounded-none">
           {([
             ["genel", "Genel", <Bot key="i" className="h-3.5 w-3.5" />],
@@ -587,7 +592,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
             <TabsTrigger
               key={String(v)}
               value={String(v)}
-              className="min-h-10 gap-1.5 rounded-md border border-transparent px-3 text-xs text-slate-400 data-[state=active]:border-border-strong data-[state=active]:bg-[#151a24] data-[state=active]:text-slate-100"
+              className="min-h-11 gap-1.5 rounded-md border border-transparent px-3 text-xs text-slate-400 transition-colors data-[state=active]:border-border-strong data-[state=active]:bg-[#151a24] data-[state=active]:text-slate-100 md:min-h-10"
             >
               {icon}
               {String(label)}
@@ -600,19 +605,19 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
           {/* Sektörel Deal Performans Şeridi: Deals Closed, Win Rate, Profit Factor, Avg Deal, Net PnL, Komisyon */}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
             <div className="rounded-xl border border-border bg-surface p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">KAPANAN DEAL</div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">KAPANAN DEAL</div>
               <div className="num mt-1 text-xl font-bold text-slate-100">{s.deals_closed}</div>
-              <div className="mt-0.5 text-[10px] text-slate-500">Tamamlanan işlem</div>
+              <div className="mt-0.5 text-xs text-slate-500">Tamamlanan işlem</div>
             </div>
             <div className="rounded-xl border border-border bg-surface p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">KAZANMA ORANI</div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">KAZANMA ORANI</div>
               <div className={cn("num mt-1 text-xl font-bold", s.wins + s.losses > 0 ? (s.wins / (s.wins + s.losses) >= 0.5 ? "text-emerald-400" : "text-rose-400") : "text-slate-400")}>
                 {dealsSummary ? `%${dealsSummary.winRate}` : (s.wins + s.losses > 0 ? `%${Math.round((s.wins / (s.wins + s.losses)) * 100)}` : "—")}
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-500">{s.wins}W / {s.losses}L</div>
+              <div className="mt-0.5 text-xs text-slate-500">{s.wins}W / {s.losses}L</div>
             </div>
             <div className="rounded-xl border border-border bg-surface p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">PROFIT FACTOR</div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">PROFIT FACTOR</div>
               <div className={cn("num mt-1 text-xl font-bold",
                 (dealsSummary?.profitFactor ?? 0) >= 1.5
                   ? "text-emerald-400"
@@ -626,32 +631,32 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                     : dealsSummary.profitFactor.toFixed(2)
                   : "—"}
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-500">Brüt Kâr / Kayıp</div>
+              <div className="mt-0.5 text-xs text-slate-500">Brüt Kâr / Kayıp</div>
             </div>
             <div className="rounded-xl border border-border bg-surface p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">ORT. DEAL KÂRI</div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">ORT. DEAL KÂRI</div>
               <div className={cn("num mt-1 text-xl font-bold",
-                (dealsSummary?.avgDealProfit ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400"
+                pnlTextClass(dealsSummary?.avgDealProfit)
               )}>
                 {dealsSummary?.avgDealProfit != null ? fmtUsdSigned(dealsSummary.avgDealProfit) : "—"}
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-500">İşlem başına ortalama</div>
+              <div className="mt-0.5 text-xs text-slate-500">İşlem başına ortalama</div>
             </div>
             <div className="rounded-xl border border-border bg-surface p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">NET GERÇEKLEŞEN</div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">NET GERÇEKLEŞEN</div>
               <div className={cn("num mt-1 text-xl font-bold",
-                (fracToNum(s.realized_net ?? s.realized_gross) ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400"
+                pnlTextClass(s.realized_net ?? s.realized_gross)
               )}>
                 {s.realized_net ? fmtUsdSigned(s.realized_net, 4) : fmtUsdSigned(s.realized_gross, 4)}
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-500">Net kâr / zarar</div>
+              <div className="mt-0.5 text-xs text-slate-500">Net kâr / zarar</div>
             </div>
             <div className="rounded-xl border border-border bg-surface p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">TOPLAM KOMİSYON</div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">TOPLAM KOMİSYON</div>
               <div className="num mt-1 text-xl font-bold text-slate-300">
                 {dealsSummary ? fmtUsd(dealsSummary.totalFees, 4) : fmtUsd(bot.cumulativeFees, 4)}
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-500">
+              <div className="mt-0.5 text-xs text-slate-500">
                 {feeRatio != null ? (
                   <span className={feeRatio > 30 ? "text-amber-400 font-medium" : "text-slate-400"}>
                     Aşınma: %{feeRatio.toFixed(1)}
@@ -671,15 +676,15 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                   <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
                   <span className="text-xs font-bold text-slate-100">AKTİF DEAL İLERLEMESİ</span>
                   {s.deal_id && (
-                    <span className="font-mono text-[10px] text-slate-400" title={s.deal_id}>
+                    <span className="font-mono text-xs text-slate-400" title={s.deal_id}>
                       #{truncateMid(s.deal_id, 12, 6)}
                     </span>
                   )}
-                  <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                  <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-xs font-semibold text-cyan-300">
                     Faz: {s.phase}
                   </span>
                   {s.safety_triggered >= (bot.config?.max_safety_orders ?? bot.ladder?.length ?? 5) && (
-                    <span className="rounded bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-[10px] font-bold text-rose-300 animate-pulse">
+                    <span className="rounded bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-xs font-bold text-rose-300 animate-pulse">
                       ⚠️ KADEME TÜKENDİ
                     </span>
                   )}
@@ -747,7 +752,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                 <TriangleAlert className="h-4 w-4" aria-hidden />
                 KERNEL DURDURULDU (GERÇEK VERİ BOZULMASI)
               </div>
-              <p className="mt-1.5 text-[11px] leading-snug text-rose-200/80">
+              <p className="mt-1.5 text-xs leading-snug text-rose-200/80">
                 {bot.kernelHaltedReason || "Kernel kalıcı halt durumunda — hiçbir emir gönderilmiyor."} Reset
                 sonrası bot bir sonraki kapalı bardan warmup ile devam eder; gerekirse pozisyonu Filo&apos;dan
                 manuel kapatabilirsiniz.
@@ -770,21 +775,61 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
             <div className="rounded-lg border border-amber-500/50 bg-amber-500/5 p-3" role="status">
               <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
                 <TriangleAlert className="h-4 w-4" aria-hidden />
-                RİSK MOTORU UYARILARI ({riskWarnings.length})
+                RİSK UYARILARI ({riskWarnings.length})
               </div>
-              <ul className="mt-2 space-y-1.5">
-                {riskWarnings.map((w) => (
-                  <li key={w.code} className="flex items-start gap-2 text-[11px] leading-snug">
-                    {w.severity === "WARN" ? (
-                      <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden />
-                    ) : (
-                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden />
-                    )}
-                    <span className={w.severity === "WARN" ? "text-amber-200/90" : "text-slate-400"}>
-                      <span className="font-semibold">{w.title}:</span> {w.message}
-                    </span>
-                  </li>
-                ))}
+              <ul className="mt-2 space-y-2">
+                {riskWarnings.map((w) => {
+                  // UIX inceleme 2026-12-08 (F1.7): uyarı ne yapılacağını da söyler.
+                  // Yalnız stop mesafesi mevcut botta düzeltilebilir; koruma
+                  // politikaları bot kurulurken sabitlendiği için çözüm yeni kurulumdur.
+                  const remedy = warningRemedy(w.code);
+                  return (
+                    <li key={w.code} className="text-xs leading-snug">
+                      <div className="flex items-start gap-2">
+                        {w.severity === "WARN" ? (
+                          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden />
+                        ) : (
+                          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden />
+                        )}
+                        <span className={w.severity === "WARN" ? "text-amber-200/90" : "text-slate-400"}>
+                          <span className="font-semibold">{w.title}:</span> {w.message}
+                        </span>
+                      </div>
+                      {remedy && (
+                        <div className="mt-1.5 ml-[22px] flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                          <span className="text-slate-300">
+                            <span className="font-semibold text-slate-100">Çözüm:</span> {remedy.action}
+                            {remedy.route === "new-bot" && (
+                              <span className="text-slate-400">
+                                {" "}
+                                (Bu ayar mevcut botta değiştirilemez; yalnız yeni kurulumda düzelir.)
+                              </span>
+                            )}
+                          </span>
+                          {remedy.route === "stop-loss" ? (
+                            <button
+                              type="button"
+                              onClick={() => setTab("ayarlar")}
+                              className="min-h-11 rounded-md border border-amber-500/40 px-2.5 py-1 font-semibold text-amber-200 transition-colors hover:bg-amber-500/15 md:min-h-0"
+                            >
+                              {remedy.button}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.location.search = "?view=wizard";
+                              }}
+                              className="min-h-11 rounded-md border border-cyan-500/40 px-2.5 py-1 font-semibold text-cyan-300 transition-colors hover:bg-cyan-500/15 md:min-h-0"
+                            >
+                              {remedy.button}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -794,7 +839,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
             <StatCell
               label="K/Z (GERÇEKLEŞEN)"
               value={
-                <span className={(fracToNum(s.realized_gross) ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400"}>
+                <span className={pnlTextClass(s.realized_gross)}>
                   {fmtUsdSigned(s.realized_gross)}
                 </span>
               }
@@ -802,7 +847,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
             <StatCell
               label="AÇIK DEAL PnL"
               value={
-                <span className={(fracToNum(bot.unrealizedNow) ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400"}>
+                <span className={pnlTextClass(bot.unrealizedNow)}>
                   {bot.unrealizedNow ? fmtUsdSigned(bot.unrealizedNow) : "—"}
                 </span>
               }
@@ -864,7 +909,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
           {s.phase === "Closing" && (
             <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5" role="status">
               <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden />
-              <p className="text-[11px] leading-snug text-amber-200/90">
+              <p className="text-xs leading-snug text-amber-200/90">
                 <span className="font-semibold">Deal kapanıyor:</span> kapanış emri piyasada. Motor 3 bar içinde dolum görmezse kapanışı
                 kendisi yeniden gönderir (P0-6 koruması) — pozisyon sahipsiz kalmaz. Acele ederseniz Filo ekranındaki
                 <span className="font-semibold"> &quot;Tümünü Kapat&quot;</span> ile manuel kapanış da tetikleyebilirsiniz.
@@ -879,10 +924,10 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                   <span
                     key={g.key}
                     title={g.hint}
-                    className="inline-flex items-center gap-1 rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-semibold"
+                    className="inline-flex items-center gap-1 rounded border border-border bg-surface px-1.5 py-0.5 text-xs font-semibold"
                   >
                     <span className="text-slate-500">{g.label}</span>
-                    <span className={cn("rounded px-1 py-0.5 text-[9px] font-bold", b.cls)}>{b.text}</span>
+                    <span className={cn("rounded px-1 py-0.5 text-xs font-bold", b.cls)}>{b.text}</span>
                   </span>
                 );
               })}
@@ -904,7 +949,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
               />
             </div>
             {!bot.riskPolicy && (
-              <p className="mt-2 text-[10px] text-slate-400">
+              <p className="mt-2 text-xs text-slate-400">
                 Bu snapshot&apos;ta risk politikası alanı yok (eski bot) — motor varsayılanları gösteriliyor.
               </p>
             )}
@@ -933,7 +978,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
             {chartLines.length > 0 && (
               <div className="flex flex-wrap gap-1.5 px-1 pt-2">
                 {chartLines.map((l) => (
-                  <span key={l.title + String(l.price)} className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                  <span key={l.title + String(l.price)} className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-slate-400">
                     <span className="inline-block h-2 w-2 rounded-sm align-middle" style={{ background: l.color }} aria-hidden /> {l.title} {l.price}
                   </span>
                 ))}
@@ -1034,20 +1079,20 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
               <Table>
                 <TableHeader className="sticky top-0 z-10 bg-surface">
                   <TableRow className="hover:bg-transparent border-border">
-                    <TableHead className="h-9 text-[11px] text-slate-400">ZAMAN</TableHead>
-                    <TableHead className="h-9 text-[11px] text-slate-400">ROL</TableHead>
-                    <TableHead className="h-9 text-[11px] text-slate-400">YÖN</TableHead>
-                    <TableHead className="h-9 text-right text-[11px] text-slate-400">FİYAT</TableHead>
-                    <TableHead className="h-9 text-right text-[11px] text-slate-400">MİKTAR</TableHead>
-                    <TableHead className="h-9 text-right text-[11px] text-slate-400">ÜCRET</TableHead>
-                    <TableHead className="h-9 text-[11px] text-slate-400">MODEL</TableHead>
-                    <TableHead className="h-9 text-[11px] text-slate-400">ORDER</TableHead>
+                    <TableHead className="h-9 text-xs text-slate-400">ZAMAN</TableHead>
+                    <TableHead className="h-9 text-xs text-slate-400">ROL</TableHead>
+                    <TableHead className="h-9 text-xs text-slate-400">YÖN</TableHead>
+                    <TableHead className="h-9 text-right text-xs text-slate-400">FİYAT</TableHead>
+                    <TableHead className="h-9 text-right text-xs text-slate-400">MİKTAR</TableHead>
+                    <TableHead className="h-9 text-right text-xs text-slate-400">ÜCRET</TableHead>
+                    <TableHead className="h-9 text-xs text-slate-400">MODEL</TableHead>
+                    <TableHead className="h-9 text-xs text-slate-400">ORDER</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {fills.map((f) => (
                     <TableRow key={f.fillKey} className="border-border hover:bg-surface-2">
-                      <TableCell className="num whitespace-nowrap py-2 text-[11px] text-slate-400">{fmtTs(f.ts)}</TableCell>
+                      <TableCell className="num whitespace-nowrap py-2 text-xs text-slate-400">{fmtTs(f.ts)}</TableCell>
                       <TableCell className="py-2">
                         <RoleChip role={f.role} />
                       </TableCell>
@@ -1057,12 +1102,12 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                       <TableCell className="num py-2 text-right text-slate-100">{fmtFrac(f.price)}</TableCell>
                       <TableCell className="num py-2 text-right text-slate-300">{fmtFrac(f.qty)}</TableCell>
                       <TableCell className="num py-2 text-right text-amber-400/90">
-                        {fmtFrac(f.fee, 4)} <span className="text-[9px] text-slate-400">{f.feeRole}</span>
+                        {fmtFrac(f.fee, 4)} <span className="text-xs text-slate-400">{f.feeRole}</span>
                       </TableCell>
                       <TableCell className="py-2">
                         <FillModelTag model={f.fillModel} />
                       </TableCell>
-                      <TableCell className="num py-2 text-[10px] text-slate-400" title={f.orderId}>
+                      <TableCell className="num py-2 text-xs text-slate-400" title={f.orderId}>
                         {truncateMid(f.orderId, 10, 4)}
                       </TableCell>
                     </TableRow>
@@ -1086,18 +1131,18 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                       -%{ladderDropStats.maxDropPct.toFixed(1)}
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-400">
+                  <div className="text-xs text-slate-400">
                     {bot.ladder?.length ?? 0} kademe boyunca güvenlik emirleri ortalama maliyeti planlı olarak aşağı çeker.
                   </div>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <div className="num rounded-lg border border-border/60 bg-surface px-2.5 py-1">
-                  <span className="block text-[10px] text-slate-500">Kademelerde Toplam Sermaye</span>
+                  <span className="block text-xs text-slate-500">Kademelerde Toplam Sermaye</span>
                   <span className="font-bold text-slate-200">{fmtUsd(ladderDropStats.totalNotional, 2)}</span>
                 </div>
                 <div className="num rounded-lg border border-border/60 bg-surface px-2.5 py-1">
-                  <span className="block text-[10px] text-slate-500">Tetiklenen Güvenlik</span>
+                  <span className="block text-xs text-slate-500">Tetiklenen Güvenlik</span>
                   <span className="font-bold text-emerald-400">
                     SO {s.safety_triggered} / {bot.ladder?.length ?? 0}
                   </span>
@@ -1133,7 +1178,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
           <Panel title="TradingView Webhook (3Commas Sinyali)" icon={<Webhook className="h-4 w-4 text-slate-500" aria-hidden />}>
             <p className="text-xs leading-relaxed text-slate-400">
               TradingView alert mesajını aşağıdaki URL&apos;e yönlendirin (webhook sekmesi). Payload:
-              <code className="ml-1 rounded bg-secondary px-1 py-0.5 font-mono text-[10px] text-cyan-300">
+              <code className="ml-1 rounded bg-secondary px-1 py-0.5 font-mono text-xs text-cyan-300">
                 {`{"secret":"<gizli>","botId":"${botId}","action":"START_DEAL","timestamp":<ms>}`}
               </code>
               . Replay koruması ±60 sn; deal açıkken sinyal yoksayılır (DEAL_ALREADY_ACTIVE, fail-closed).
@@ -1193,7 +1238,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                 URL KOPYALA
               </Button>
             </div>
-            <p className="mt-2 text-[11px] text-slate-400">
+            <p className="mt-2 text-xs text-slate-400">
               Endpoint, terminalinizin kök adresine göre görevidir (aynı origin + port). Örnek tam URL: <code className="font-mono text-cyan-300">https://&lt;terminal-adresi&gt;/api/webhooks/tradingview</code>
             </p>
           </Panel>
@@ -1222,7 +1267,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                   >
                     {e.level}
                   </span>
-                  {e.gate && <span className="shrink-0 rounded bg-secondary px-1 text-[10px] text-cyan-400">{e.gate}</span>}
+                  {e.gate && <span className="shrink-0 rounded bg-secondary px-1 text-xs text-cyan-400">{e.gate}</span>}
                   <span className="min-w-0 flex-1 break-words text-slate-300">{e.message}</span>
                 </div>
               ))}
@@ -1269,7 +1314,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
           <div className="grid gap-3 lg:grid-cols-2">
             <Panel title="Parite · Backtest ↔ Paper" icon={<Activity className="h-4 w-4 text-slate-500" aria-hidden />}>
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] text-slate-400">Son 500 barda fill adedi + fill-başı ücret eşleşmesi.</p>
+                <p className="text-xs text-slate-400">Son 500 barda fill adedi + fill-başı ücret eşleşmesi.</p>
                 <Button size="sm" onClick={runParity} disabled={parityBusy} className="min-h-9 shrink-0">
                   {parityBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Kontrol Et"}
                 </Button>
@@ -1280,7 +1325,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                   <div className="flex items-center gap-2">
                     <span
                       className={cn(
-                        "rounded px-1.5 py-0.5 font-mono text-[11px] font-bold",
+                        "rounded px-1.5 py-0.5 font-mono text-xs font-bold",
                         parity.verdict === "GECTI" && "bg-emerald-500/15 text-emerald-300",
                         parity.verdict === "KALDI" && "bg-rose-500/15 text-rose-300",
                         parity.verdict === "YETERSIZ_VERI" && "bg-amber-500/15 text-amber-300",
@@ -1303,13 +1348,13 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                       win-rate (bt): <span className="text-slate-200">%{parity.winRateBt}</span>
                     </span>
                   </div>
-                  <p className="text-[10px] leading-relaxed text-slate-400">{parity.note}</p>
+                  <p className="text-xs leading-relaxed text-slate-400">{parity.note}</p>
                 </div>
               )}
             </Panel>
             <Panel title="Mutabakat · Borsa ↔ Yerel" icon={<ShieldCheck className="h-4 w-4 text-slate-500" aria-hidden />}>
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] text-slate-400">Canlı pozisyon borsa ile denk mi? (raporlama — otomatik durdurma yok)</p>
+                <p className="text-xs text-slate-400">Canlı pozisyon borsa ile denk mi? (raporlama — otomatik durdurma yok)</p>
                 <Button size="sm" onClick={runReconcile} disabled={reconBusy} className="min-h-9 shrink-0">
                   {reconBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Mutabakat"}
                 </Button>
@@ -1321,7 +1366,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                   <div className="flex items-center gap-2">
                     <span
                       className={cn(
-                        "rounded px-1.5 py-0.5 font-mono text-[11px] font-bold",
+                        "rounded px-1.5 py-0.5 font-mono text-xs font-bold",
                         recon.match ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300",
                       )}
                     >
@@ -1336,16 +1381,16 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                       borsa {p.side} {p.size} @ {p.avgPrice}
                     </div>
                   ))}
-                  {recon.note && <p className="text-[10px] leading-relaxed text-slate-400">{recon.note}</p>}
+                  {recon.note && <p className="text-xs leading-relaxed text-slate-400">{recon.note}</p>}
                 </div>
               )}
             </Panel>
             <Panel title="Hafıza · AI Durum Özeti" icon={<History className="h-4 w-4 text-slate-500" aria-hidden />}>
               {/* Faz 25 (UIX-23): sağlayıcı/model/anahtar alanları bu panelde
                   değil — Ayarlar › YZ Sağlayıcısı. Burada yalnız "Özet Üret". */}
-              <p className="text-[11px] text-slate-400">Ölçülen bağlamın Türkçe özeti — model yalnız motor verisini görür, anahtar gövdede yaşar (saklanmaz). Veri yoksa içerik üretilmez.</p>
+              <p className="text-xs text-slate-400">Ölçülen bağlamın Türkçe özeti — model yalnız motor verisini görür, anahtar gövdede yaşar (saklanmaz). Veri yoksa içerik üretilmez.</p>
               <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="text-[10px] text-slate-400">
+                <span className="text-xs text-slate-400">
                   Sağlayıcı: <span className="font-semibold text-slate-300">{memProviderLabel}</span> · Ayarlar&apos;dan değiştirilir
                 </span>
                 <Button size="sm" onClick={() => void runMemory()} disabled={memGenBusy} className="min-h-9 shrink-0">
@@ -1360,7 +1405,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                     <div className="flex items-center gap-2">
                       <span
                         className={cn(
-                          "rounded px-1.5 py-0.5 font-mono text-[11px] font-bold",
+                          "rounded px-1.5 py-0.5 font-mono text-xs font-bold",
                           latest.verdict === "OK" && "bg-emerald-500/15 text-emerald-300",
                           latest.verdict === "ABSTAIN" && "bg-amber-500/15 text-amber-300",
                           latest.verdict === "ERROR" && "bg-rose-500/15 text-rose-300",
@@ -1373,11 +1418,11 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                     {latest.content
                       ? <p className="whitespace-pre-line leading-relaxed text-slate-300">{latest.content}</p>
                       : <p className="leading-relaxed text-slate-500">{latest.note ?? "İçerik üretilmedi."}</p>}
-                    {latest.content && latest.note && <p className="text-[10px] leading-relaxed text-slate-400">{latest.note}</p>}
+                    {latest.content && latest.note && <p className="text-xs leading-relaxed text-slate-400">{latest.note}</p>}
                     {memories.length > 1 && (
                       <div className="space-y-1 border-t border-border pt-1.5">
                         {memories.slice(1, 6).map((m) => (
-                          <div key={m.id} className="flex items-center gap-2 text-[11px] text-slate-400">
+                          <div key={m.id} className="flex items-center gap-2 text-xs text-slate-400">
                             <span className={cn("font-mono font-bold", m.verdict === "OK" ? "text-emerald-400/80" : m.verdict === "ABSTAIN" ? "text-amber-400/80" : "text-rose-400/80")}>{m.verdict}</span>
                             <span>{fmtTs(m.createdAt)}</span>
                             <span className="truncate">{m.model}</span>
@@ -1390,17 +1435,17 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
               })()}
             </Panel>
             <Panel title="Dry-Run · 0-Risk Emir Provası" icon={<Zap className="h-4 w-4 text-slate-500" aria-hidden />}>
-              <p className="text-[11px] text-slate-400">M08 tick/step/minNotional hizalaması — ağa emir gitmez (sent:false).</p>
+              <p className="text-xs text-slate-400">M08 tick/step/minNotional hizalaması — ağa emir gitmez (sent:false).</p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <div>
-                  <Label className="text-[10px] text-slate-400">Yön</Label>
+                  <Label className="text-xs text-slate-400">Yön</Label>
                   <select value={drySide} onChange={(e) => setDrySide(e.target.value as "BUY" | "SELL")} className="mt-1 w-full rounded border border-border-strong bg-surface px-2 py-1.5 text-xs text-slate-200" aria-label="Dry-run yönü">
                     <option value="BUY">BUY</option>
                     <option value="SELL">SELL</option>
                   </select>
                 </div>
                 <div>
-                  <Label className="text-[10px] text-slate-400">Tip</Label>
+                  <Label className="text-xs text-slate-400">Tip</Label>
                   <select value={dryType} onChange={(e) => setDryType(e.target.value as DryRunRequest["type"])} className="mt-1 w-full rounded border border-border-strong bg-surface px-2 py-1.5 text-xs text-slate-200" aria-label="Dry-run emir tipi">
                     <option value="LIMIT">LIMIT</option>
                     <option value="MARKET">MARKET</option>
@@ -1409,16 +1454,16 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                   </select>
                 </div>
                 <div>
-                  <Label className="text-[10px] text-slate-400">Miktar (coin)</Label>
+                  <Label className="text-xs text-slate-400">Miktar (coin)</Label>
                   <Input value={dryQty} onChange={(e) => setDryQty(e.target.value)} placeholder="0.001" className="num mt-1 border-border-strong bg-surface text-xs" aria-label="Dry-run miktarı" />
                 </div>
                 <div>
-                  <Label className="text-[10px] text-slate-400">Fiyat (LIMIT)</Label>
+                  <Label className="text-xs text-slate-400">Fiyat (LIMIT)</Label>
                   <Input value={dryPrice} onChange={(e) => setDryPrice(e.target.value)} placeholder="boş → MARKET ticker" className="num mt-1 border-border-strong bg-surface text-xs" aria-label="Dry-run fiyatı" />
                 </div>
               </div>
               <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="num text-[10px] text-slate-400">{bot?.symbol}</span>
+                <span className="num text-xs text-slate-400">{bot?.symbol}</span>
                 <Button size="sm" onClick={() => void runDry()} disabled={dryBusy} className="min-h-9 shrink-0">
                   {dryBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "0-Risk Dene"}
                 </Button>
@@ -1427,7 +1472,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
               {dryRun && (
                 <div className="num mt-2 space-y-1.5 text-xs">
                   <div className="flex items-center gap-2">
-                    <span className={dryRun.ok ? "rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-emerald-300" : "rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-rose-300"}>
+                    <span className={dryRun.ok ? "rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-xs font-bold text-emerald-300" : "rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-xs font-bold text-rose-300"}>
                       {dryRun.ok ? "GÖNDERİLEBİLİR" : "GÖNDERİLEMEZ"}
                     </span>
                     <span className="text-slate-500">sent:false · {dryRun.venue} {dryRun.category}</span>
@@ -1439,7 +1484,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                   ))}
                   <div className="break-all text-slate-400">{JSON.stringify(dryRun.order)}</div>
                   {dryRun.reason && <p className="text-rose-400">{dryRun.reason}</p>}
-                  <p className="text-[10px] leading-relaxed text-slate-400">{dryRun.note}</p>
+                  <p className="text-xs leading-relaxed text-slate-400">{dryRun.note}</p>
                 </div>
               )}
             </Panel>
@@ -1449,7 +1494,7 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
             <div className="grid gap-3 lg:grid-cols-2">
               <Panel title="Grid Mesh · Canlı Seviyeler" icon={<Grid3x3 className="h-4 w-4 text-slate-500" aria-hidden />}>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] text-slate-400">Motor mesh'i + armed seviyeler (bekleyen emir).</p>
+                  <p className="text-xs text-slate-400">Motor mesh'i + armed seviyeler (bekleyen emir).</p>
                   <Button size="sm" onClick={() => void runGrid()} disabled={gridBusy} className="min-h-9 shrink-0">
                     {gridBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Mesh"}
                   </Button>
@@ -1458,22 +1503,22 @@ export function Studio({ botId, onBack }: { botId: string; onBack: () => void })
                 {grid && (
                   <div className="num mt-2 space-y-1.5 text-xs">
                     <div className="flex items-center gap-2">
-                      <span className={cn("rounded px-1.5 py-0.5 font-mono text-[11px] font-bold", grid.bootstrapped ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300")}>
+                      <span className={cn("rounded px-1.5 py-0.5 font-mono text-xs font-bold", grid.bootstrapped ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300")}>
                         {grid.bootstrapped ? "KURULU" : "BAŞLANGIÇ BEKLİYOR"}
                       </span>
                       <span className="text-slate-400">{grid.levels} seviye · {grid.armed.filter(Boolean).length} armed</span>
                     </div>
                     <div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
                       {grid.mesh.map((m, i) => (
-                        <span key={i} className={cn("rounded border px-1.5 py-0.5 font-mono text-[10px]", grid.armed[i] ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-300" : "border-border-strong text-slate-500")}>{m}</span>
+                        <span key={i} className={cn("rounded border px-1.5 py-0.5 font-mono text-xs", grid.armed[i] ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-300" : "border-border-strong text-slate-500")}>{m}</span>
                       ))}
                     </div>
-                    <p className="text-[10px] leading-relaxed text-slate-400">{grid.note}</p>
+                    <p className="text-xs leading-relaxed text-slate-400">{grid.note}</p>
                   </div>
                 )}
               </Panel>
               <Panel title="Manuel Tick" icon={<Zap className="h-4 w-4 text-slate-500" aria-hidden />}>
-                <p className="text-[11px] text-slate-400">Motor zaten periyodik poll yapar; bu düğme turu hemen koşturur.</p>
+                <p className="text-xs text-slate-400">Motor zaten periyodik poll yapar; bu düğme turu hemen koşturur.</p>
                 <div className="mt-2 flex items-center gap-2">
                   <Button size="sm" onClick={() => void runTick()} disabled={tickBusy} className="min-h-9 shrink-0">
                     {tickBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Tick Çalıştır"}

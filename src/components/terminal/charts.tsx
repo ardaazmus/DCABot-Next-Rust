@@ -55,7 +55,7 @@ export function Donut({
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <div className="num text-base font-semibold text-slate-100">{centerLabel ?? "—"}</div>
-          <div className="text-[10px] uppercase tracking-wider text-slate-400">{centerSub ?? ""}</div>
+          <div className="text-xs uppercase tracking-wider text-slate-400">{centerSub ?? ""}</div>
         </div>
       </div>
       <p className="sr-only">
@@ -232,7 +232,7 @@ export function EquityChart({
           </g>
         )}
       </svg>
-      <div className="pointer-events-none absolute inset-x-0 bottom-1 flex justify-between px-2 text-[10px] text-slate-400">
+      <div className="pointer-events-none absolute inset-x-0 bottom-1 flex justify-between px-2 text-xs text-slate-400">
         <span className="num">{startLabel ?? fmtTs(first?.ts).split(" ").slice(0, 3).join(" ")}</span>
         <span className="num">{fmtTs(last?.ts).split(" ").slice(0, 3).join(" ")}</span>
       </div>
@@ -245,7 +245,7 @@ export function EquityChart({
           }}
         >
           <div className="num font-semibold text-slate-100">{fmtUsd(activePt.equity)}</div>
-          <div className="mt-0.5 text-[10px] text-slate-400">{fmtTs(activePt.ts)}</div>
+          <div className="mt-0.5 text-xs text-slate-400">{fmtTs(activePt.ts)}</div>
         </div>
       )}
       <div className="mt-2">
@@ -253,7 +253,7 @@ export function EquityChart({
           type="button"
           onClick={() => setShowTable((v) => !v)}
           aria-expanded={showTable}
-          className="rounded-md border border-border px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 hover:text-slate-200"
+          className="rounded-md border border-border px-2.5 py-1.5 text-xs font-semibold text-slate-400 hover:text-slate-200"
         >
           {showTable ? "Grafiğe dön" : "Veri tablosu"}
         </button>
@@ -295,7 +295,7 @@ export function ExposureBar({ longPct, shortPct }: { longPct: number; shortPct: 
         <div className="h-full bg-emerald-500/80 transition-all" style={{ width: `${lp}%` }} />
         <div className={cn("h-full bg-rose-500/80 transition-all", lp === 0 && sp === 0 && "hidden")} style={{ width: `${sp}%` }} />
       </div>
-      <div className="flex justify-between text-[10px] text-slate-400">
+      <div className="flex justify-between text-xs text-slate-400">
         <span className="text-emerald-400">LONG {fmtNum(lp, 1)}%</span>
         <span className="text-rose-400">SHORT {fmtNum(sp, 1)}%</span>
       </div>

@@ -389,7 +389,7 @@ export function SettingsView() {
                   <Copy className="h-4 w-4" aria-hidden />
                 </Button>
               </div>
-              <p role="status" className="min-h-4 text-[11px] text-emerald-400">{secretMsg ?? ""}</p>
+              <p role="status" className="min-h-4 text-xs text-emerald-400">{secretMsg ?? ""}</p>
             </div>
             {venue === "OKX" && (
               <div className="space-y-1.5 sm:col-span-2">
@@ -397,15 +397,15 @@ export function SettingsView() {
                   Passphrase <span className="font-bold text-amber-300">(OKX zorunlu)</span>
                 </Label>
                 <Input id="vk-pass" type="password" value={apiPass} onChange={(e) => setApiPass(e.target.value)} className="num min-h-11 border-border-strong bg-surface font-mono text-slate-100" placeholder="API oluştururken verilen parola" autoComplete="off" />
-                <p className="text-[10px] text-slate-400">AES-256-GCM ile şifreli saklanır, asla görüntülenmez; yalnız imza anında çözülür.</p>
+                <p className="text-xs text-slate-400">AES-256-GCM ile şifreli saklanır, asla görüntülenmez; yalnız imza anında çözülür.</p>
               </div>
             )}
           </div>
-          <p className="mt-2 text-[11px] text-slate-400">
+          <p className="mt-2 text-xs text-slate-400">
             ZERO-WITHDRAWAL GATE: kaydedilen anahtar çekim izni içermemelidir. Withdraw yetkisi tespit edilirse motor 422
             ile reddeder — bu kasaya hiçbir anahtar çekim yetkisiyle giremez.
           </p>
-          <p className="mt-1 text-[11px] text-slate-400">
+          <p className="mt-1 text-xs text-slate-400">
             Etkin {venue} endpoint&apos;i: <span className="font-mono text-slate-200">{currentVaultEndpoint}</span>. Seçilen hesap ortamı bu endpoint&apos;le eşleşmelidir. PAPER simülasyonu API anahtarı kullanmaz.
           </p>
           <Button onClick={() => void addKey()} disabled={busy || !apiKey.trim() || !apiSecret.trim() || (venue === "OKX" && !apiPass)} className="mt-3 min-h-11 w-full bg-emerald-500/90 text-[#04150e] hover:bg-emerald-500 sm:w-auto sm:px-6">
@@ -432,7 +432,7 @@ export function SettingsView() {
           ) : (
             <>
               {loadError && (
-                <div role="alert" className="mb-2 flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-300">
+                <div role="alert" className="mb-2 flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-300">
                   <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
                   Kasa okunamadı: {loadError}
                 </div>
@@ -451,7 +451,7 @@ export function SettingsView() {
                     <li key={k.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-3">
                       <VenueChip venue={k.venue} />
                       <span className="text-sm font-semibold text-slate-100">{k.label}</span>
-                      <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${["BYBIT_DEMO", "BYBIT_TESTNET", "BINANCE_TESTNET", "OKX_DEMO"].includes(k.environment) ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-300" : k.environment === "MAINNET" ? "border-amber-500/40 bg-amber-500/10 text-amber-300" : "border-rose-500/40 bg-rose-500/10 text-rose-300"}`}>
+                      <span className={`rounded border px-1.5 py-0.5 text-xs font-bold ${["BYBIT_DEMO", "BYBIT_TESTNET", "BINANCE_TESTNET", "OKX_DEMO"].includes(k.environment) ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-300" : k.environment === "MAINNET" ? "border-amber-500/40 bg-amber-500/10 text-amber-300" : "border-rose-500/40 bg-rose-500/10 text-rose-300"}`}>
                         {k.environment === "BYBIT_DEMO" ? "BYBIT DEMO" : k.environment === "BYBIT_TESTNET" ? "BYBIT TESTNET" : k.environment === "BINANCE_TESTNET" ? "BINANCE TESTNET" : k.environment === "OKX_DEMO" ? "OKX DEMO" : k.environment === "MAINNET" ? "MAINNET" : "ORTAM DOĞRULANMADI"}
                       </span>
                       <span className="num rounded bg-secondary px-2 py-0.5 font-mono text-xs text-slate-300" title="Maskelenmiş API anahtarı">
@@ -461,27 +461,27 @@ export function SettingsView() {
                         <PermChip ok={k.permissions.spot_trade} label="Spot" />
                         <PermChip ok={k.permissions.contract_trade} label="Contract" />
                         {k.permissions.read_only && (
-                          <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400">
+                          <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs font-semibold text-amber-400">
                             READ-ONLY ⚠
                           </span>
                         )}
                         {k.permissions.can_withdraw ? (
-                          <span className="inline-flex items-center gap-0.5 rounded border border-rose-500/50 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-300" title="Bu anahtar çekim iznine sahip — zero-withdrawal gate ihlali">
+                          <span className="inline-flex items-center gap-0.5 rounded border border-rose-500/50 bg-rose-500/15 px-1.5 py-0.5 text-xs font-bold text-rose-300" title="Bu anahtar çekim iznine sahip — zero-withdrawal gate ihlali">
                             WITHDRAW AÇIK
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-0.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400" title="Çekim izni yok — zero-withdrawal gate sağlandı">
+                          <span className="inline-flex items-center gap-0.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-xs font-semibold text-emerald-400" title="Çekim izni yok — zero-withdrawal gate sağlandı">
                             zero-withdrawal ✓
                           </span>
                         )}
                       </span>
-                      {k.note && <span className="w-full truncate text-[11px] text-slate-400" title={k.note}>Not: {k.note}</span>}
+                      {k.note && <span className="w-full truncate text-xs text-slate-400" title={k.note}>Not: {k.note}</span>}
                       {k.createdAt && (
-                        <span className="w-full text-[10px] text-slate-400">Eklenme: {fmtTs(Date.parse(k.createdAt))}</span>
+                        <span className="w-full text-xs text-slate-400">Eklenme: {fmtTs(Date.parse(k.createdAt))}</span>
                       )}
                       {k.environment === "UNVERIFIED" && (
                         <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-rose-500/30 bg-rose-500/5 p-2">
-                          <span className="text-[10px] text-rose-300">Eski anahtarın ortamı bilinmiyor; seçilen endpoint&apos;te yeniden doğrulayın.</span>
+                          <span className="text-xs text-rose-300">Eski anahtarın ortamı bilinmiyor; seçilen endpoint&apos;te yeniden doğrulayın.</span>
                           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void verifyLegacyKeyEnvironment(k.id)} className="min-h-9 border-rose-500/40 text-rose-200">
                             {keyEnvironment} olarak doğrula
                           </Button>
@@ -559,7 +559,7 @@ export function SettingsView() {
 
         {/* Faz 1.3: Bildirim Kanalları & Alert Testi */}
         <Panel title="Bildirim Kanalları (Alerting & Webhook)" icon={<Bell className="h-4 w-4 text-emerald-400" aria-hidden />}>
-          <p className="text-[11px] leading-relaxed text-slate-400">
+          <p className="text-xs leading-relaxed text-slate-400">
             DCA dolumları (FILL), tasfiye riskleri (LIQUIDATION), kill-switch ve durum değişiklikleri bu kanallara iletilir.
             Kanallar <span className="font-mono text-slate-300">.env</span> dosyası üzerinden tanımlanır.
           </p>
@@ -573,7 +573,7 @@ export function SettingsView() {
                   {notifyCfg?.telegram_configured ? "Aktif / Bağlı" : "Tanımlı Değil"}
                 </span>
               </div>
-              <div className="mt-1 text-[10px] text-slate-500">TELEGRAM_BOT_TOKEN</div>
+              <div className="mt-1 text-xs text-slate-500">TELEGRAM_BOT_TOKEN</div>
             </div>
 
             <div className="flex flex-col rounded-lg border border-border bg-base/60 p-3">
@@ -584,7 +584,7 @@ export function SettingsView() {
                   {notifyCfg?.webhook_configured ? "Aktif / Bağlı" : "Tanımlı Değil"}
                 </span>
               </div>
-              <div className="mt-1 text-[10px] text-slate-500">NOTIFY_WEBHOOK_URL</div>
+              <div className="mt-1 text-xs text-slate-500">NOTIFY_WEBHOOK_URL</div>
             </div>
 
             <div className="flex flex-col rounded-lg border border-border bg-base/60 p-3">
@@ -595,7 +595,7 @@ export function SettingsView() {
                   {notifyCfg?.smtp_configured ? "Aktif / Bağlı" : "Tanımlı Değil"}
                 </span>
               </div>
-              <div className="mt-1 text-[10px] text-slate-500">NOTIFY_SMTP_HOST</div>
+              <div className="mt-1 text-xs text-slate-500">NOTIFY_SMTP_HOST</div>
             </div>
           </div>
 
@@ -619,7 +619,7 @@ export function SettingsView() {
             Studio hafıza özeti ve Lab teşhisi bu ayarları paylaşır. Anahtar
             yalnız bu sekmede (sessionStorage) yaşar; diske yazılmaz. */}
         <Panel title="YZ Sağlayıcısı (Özetler & Teşhis)" icon={<Sparkles className="h-4 w-4 text-violet-400" aria-hidden />}>
-          <p className="text-[11px] leading-relaxed text-slate-400">
+          <p className="text-xs leading-relaxed text-slate-400">
             Haber TR özeti, bot hafıza özeti ve YZ teşhisi ortak bu ayarları kullanır. API anahtarı
             <span className="font-semibold text-slate-300"> yalnız bu tarayıcı sekmesinde</span> tutulur — diske yazılmaz, motora istek gövdesi dışında taşınmaz.
           </p>
@@ -675,11 +675,11 @@ export function SettingsView() {
               />
             </div>
           </div>
-          {aiCfgNote && <p className="mt-2 text-[10px] leading-relaxed text-slate-400">{aiCfgNote}</p>}
+          {aiCfgNote && <p className="mt-2 text-xs leading-relaxed text-slate-400">{aiCfgNote}</p>}
         </Panel>
         {/* P3-1: Kara Liste — bu sembollere yeni bot kurulamaz */}
         <Panel title="Kara Liste" icon={<Ban className="h-4 w-4 text-slate-500" aria-hidden />}>
-          <p className="text-[11px] leading-relaxed text-slate-400">
+          <p className="text-xs leading-relaxed text-slate-400">
             Listedeki sembole yeni bot kurulamaz (motor 422 ile reddeder). Mevcut botlar etkilenmez.
             Her değişiklik olay günlüğüne yazılır.
           </p>
@@ -728,7 +728,7 @@ export function SettingsView() {
         </Panel>
         {/* P3-5: Bakım Sessizliği */}
         <Panel title="Bakım Sessizliği" icon={<Wrench className="h-4 w-4 text-slate-500" aria-hidden />}>
-          <p className="text-[11px] leading-relaxed text-slate-400">
+          <p className="text-xs leading-relaxed text-slate-400">
             Borsa tarafında bakım/kesinti varken üst bantta uyarı gösterir. Bilgilendiricidir — botları
             durdurmaz; durdurma için Kill-switch veya Dondur kullanılır. Durum:{" "}
             <span className={`font-bold ${maint?.mode === "NORMAL" ? "text-emerald-400" : "text-amber-400"}`}>{maint?.mode ?? "—"}</span>
@@ -754,7 +754,7 @@ export function SettingsView() {
         </Panel>
         {/* P2-3: Canlı Self-Check (19 kontrol) */}
         <Panel title="Canlı Self-Check" icon={<ListChecks className="h-4 w-4 text-slate-500" aria-hidden />}> 
-          <p className="text-[11px] leading-relaxed text-slate-400">
+          <p className="text-xs leading-relaxed text-slate-400">
             Motor + canlı borsa bağlantısını 19 maddede denetler: venue erişimi, anahtar izinleri, sembol
             kuralları, bakiye kapısı ve hız limiti. Anahtar yokken imzalı kontroller atlanır (YETERSİZ_ORTAM).
           </p>
@@ -778,7 +778,7 @@ export function SettingsView() {
             )}
           </div>
           {scError && <p className="mt-2 text-xs text-rose-400">{scError}</p>}
-          {sc && sc.note && <p className="mt-2 text-[11px] leading-relaxed text-slate-400">{sc.note}</p>}
+          {sc && sc.note && <p className="mt-2 text-xs leading-relaxed text-slate-400">{sc.note}</p>}
           {sc && (
             <div className="mt-3 max-h-72 space-y-3 overflow-y-auto pr-1">
               {["Yerel", "Ortam", "İmza/Bybit", "İmza/Binance"].map((g) => {
@@ -786,19 +786,19 @@ export function SettingsView() {
                 if (items.length === 0) return null;
                 return (
                   <div key={g}>
-                    <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{GROUP_LABEL[g] ?? g}</div>
+                    <div className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-400">{GROUP_LABEL[g] ?? g}</div>
                     <ul className="space-y-1">
                       {items.map((i) => (
                         <li key={i.id} className="flex items-start gap-2 text-xs">
-                          <span className={`mt-0.5 shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-bold ${i.status === "PASS" ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" : i.status === "FAIL" ? "border-rose-500/40 bg-rose-500/10 text-rose-400" : "border-slate-600/50 bg-slate-600/10 text-slate-400"}`}>
+                          <span className={`mt-0.5 shrink-0 rounded border px-1.5 py-0.5 text-xs font-bold ${i.status === "PASS" ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" : i.status === "FAIL" ? "border-rose-500/40 bg-rose-500/10 text-rose-400" : "border-slate-600/50 bg-slate-600/10 text-slate-400"}`}>
                             {i.status === "PASS" ? "✓" : i.status === "FAIL" ? "✕" : "…"}
                           </span>
                           <div className="min-w-0">
                             <span className="num text-slate-300">{i.id}</span>
                             <span className="ml-1.5 text-slate-400">{i.name}</span>
-                            {i.detail && <div className="truncate text-[11px] text-slate-400" title={i.detail}>{i.detail}</div>}
+                            {i.detail && <div className="truncate text-xs text-slate-400" title={i.detail}>{i.detail}</div>}
                           </div>
-                          <span className="num ml-auto shrink-0 text-[10px] text-slate-400">{i.ms}ms</span>
+                          <span className="num ml-auto shrink-0 text-xs text-slate-400">{i.ms}ms</span>
                         </li>
                       ))}
                     </ul>
@@ -823,12 +823,12 @@ const GROUP_LABEL: Record<string, string> = {
 
 function PermChip({ ok, label }: { ok: boolean; label: string }) {
   return ok ? (
-    <span className="inline-flex items-center gap-0.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400">
+    <span className="inline-flex items-center gap-0.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-xs font-semibold text-emerald-400">
       <CheckCircle2 className="h-3 w-3" aria-hidden />
       {label}
     </span>
   ) : (
-    <span className="inline-flex items-center gap-0.5 rounded border border-slate-600/50 bg-slate-600/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
+    <span className="inline-flex items-center gap-0.5 rounded border border-slate-600/50 bg-slate-600/10 px-1.5 py-0.5 text-xs font-semibold text-slate-400">
       <XCircle className="h-3 w-3" aria-hidden />
       {label}
     </span>

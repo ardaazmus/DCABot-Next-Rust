@@ -28,6 +28,7 @@ import {
   KindBadge,
   ModeBadge,
   Panel,
+  pnlTextClass,
   Spinner,
   StatusDot,
   StatusPill,
@@ -83,7 +84,7 @@ function EquityCurveCard({ points }: { points: { ts: number; equity: number }[] 
             <span className={cn("num text-lg font-bold", path.up ? "text-emerald-400" : "text-rose-400")}>
               ${path.last.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
-            <span className="num text-[11px] text-slate-500">
+            <span className="num text-xs text-slate-500">
               30g değişim: {(((path.last - path.first) / (Math.abs(path.first) || 1)) * 100).toFixed(2)}%
             </span>
           </div>
@@ -91,7 +92,7 @@ function EquityCurveCard({ points }: { points: { ts: number; equity: number }[] 
             <path d={path.area} fill={stroke} opacity="0.08" />
             <path d={path.line} fill="none" stroke={stroke} strokeWidth="2" />
           </svg>
-          <p className="mt-1 text-[10px] text-slate-500">Tüm botların birleşik özkaynağı (motor equity kayıtları, UTC zaman damgalı).</p>
+          <p className="mt-1 text-xs text-slate-500">Tüm botların birleşik özkaynağı (motor equity kayıtları, UTC zaman damgalı).</p>
         </div>
       )}
     </Panel>
@@ -108,7 +109,7 @@ function StreamTypeChip({ type, payload }: { type: string; payload: Record<strin
     return (
       <span
         className={cn(
-          "rounded px-1.5 py-0.5 text-[10px] font-bold",
+          "rounded px-1.5 py-0.5 text-xs font-bold",
           buy ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400",
         )}
       >
@@ -117,13 +118,13 @@ function StreamTypeChip({ type, payload }: { type: string; payload: Record<strin
     );
   }
   if (type === "EQUITY")
-    return <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-bold text-cyan-400">EQUITY</span>;
+    return <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-xs font-bold text-cyan-400">EQUITY</span>;
   if (type === "FUNDING") {
     const cost = Number(payload.expense ?? 0) > 0;
     return (
       <span
         className={cn(
-          "rounded px-1.5 py-0.5 text-[10px] font-bold",
+          "rounded px-1.5 py-0.5 text-xs font-bold",
           cost ? "bg-amber-500/15 text-amber-400" : "bg-emerald-500/15 text-emerald-400",
         )}
       >
@@ -132,27 +133,27 @@ function StreamTypeChip({ type, payload }: { type: string; payload: Record<strin
     );
   }
   if (type === "LIQUIDATION")
-    return <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-400">LIQUIDATION</span>;
+    return <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-xs font-bold text-rose-400">LIQUIDATION</span>;
   if (type === "RISK")
     return (
       <span
         title={`Risk Motoru uyarısı — ${String(payload.code ?? "")}`}
-        className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-400"
+        className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-bold text-amber-400"
       >
         <TriangleAlert className="h-3 w-3" aria-hidden />
         RISK {String(payload.code ?? "")}
       </span>
     );
   if (type === "BOT_STATE")
-    return <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-400">BOT_STATE</span>;
+    return <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-bold text-amber-400">BOT_STATE</span>;
   if (type === "ORDER")
-    return <span className="rounded bg-slate-500/20 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">ORDER</span>;
+    return <span className="rounded bg-slate-500/20 px-1.5 py-0.5 text-xs font-bold text-slate-300">ORDER</span>;
   if (type === "KILL_SWITCH") {
     const engaged = payload.engaged === true;
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold",
+          "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-bold",
           engaged ? "bg-rose-500/15 text-rose-400" : "bg-emerald-500/15 text-emerald-400",
         )}
       >
@@ -166,7 +167,7 @@ function StreamTypeChip({ type, payload }: { type: string; payload: Record<strin
     return (
       <span
         className={cn(
-          "rounded px-1.5 py-0.5 text-[10px] font-bold",
+          "rounded px-1.5 py-0.5 text-xs font-bold",
           frozen ? "bg-cyan-500/15 text-cyan-400" : "bg-emerald-500/15 text-emerald-400",
         )}
       >
@@ -182,9 +183,9 @@ function StreamTypeChip({ type, payload }: { type: string; payload: Record<strin
         : level === "WARN"
           ? "bg-amber-500/15 text-amber-400"
           : "bg-slate-500/20 text-slate-300";
-    return <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-bold", cls)}>LOG {level}</span>;
+    return <span className={cn("rounded px-1.5 py-0.5 text-xs font-bold", cls)}>LOG {level}</span>;
   }
-  return <span className="rounded bg-slate-500/20 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">{type}</span>;
+  return <span className="rounded bg-slate-500/20 px-1.5 py-0.5 text-xs font-bold text-slate-300">{type}</span>;
 }
 
 function streamMessage(type: string, p: Record<string, unknown>): string {
@@ -268,7 +269,7 @@ function SourceStatus({ symbol }: { symbol: string }) {
     return () => { alive = false; };
   }, [symbol]);
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-border bg-surface px-4 py-2.5 text-[11px]">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-border bg-surface px-4 py-2.5 text-xs">
       <span className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-500">
         <Rss className="h-3.5 w-3.5" aria-hidden />
         Kaynak Durumu
@@ -470,7 +471,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
           transition={{ duration: 0.25 }}
           className="rounded-xl border border-border bg-[#151a24] p-4 glow-emerald"
         >
-          <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-slate-400">
+          <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-slate-400">
             <Wallet className="h-3.5 w-3.5" aria-hidden />
             Toplam Özkaynak
           </div>
@@ -494,7 +495,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
                 <span
                   className={cn(
                     "num",
-                    chgPct === null ? "text-slate-400" : chgPct >= 0 ? "text-emerald-400" : "text-rose-400",
+                    chgPct === null ? "text-slate-400" : pnlTextClass(chgPct),
                   )}
                 >
                   {chgPct !== null ? chgTxt : chgTxt}
@@ -507,7 +508,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
         </motion.div>
 
         <div className="rounded-xl border border-border bg-[#151a24] p-4">
-          <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-slate-400">
+          <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-slate-400">
             <Bot className="h-3.5 w-3.5" aria-hidden />
             Bot Filosu
           </div>
@@ -521,14 +522,14 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
         </div>
 
         <div className="rounded-xl border border-border bg-[#151a24] p-4">
-          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between text-xs uppercase tracking-wider text-slate-400">
             <div className="flex items-center gap-2">
               <TrendingUp className="h-3.5 w-3.5" aria-hidden />
               Toplam Ekonomik K/Z
             </div>
             <span
               className={cn(
-                "rounded px-1.5 py-0.5 text-[9px] font-bold",
+                "rounded px-1.5 py-0.5 text-xs font-bold",
                 totalEconomicPnL >= 0 ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300",
               )}
               title="Gerçekleşen net kâr + anlık açık pozisyonların toplamı (dürüst cüzdan etkisi)"
@@ -539,7 +540,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
           <div
             className={cn(
               "num mt-2 text-3xl font-bold tracking-tight",
-              totalEconomicPnL >= 0 ? "text-emerald-400" : "text-rose-400",
+              pnlTextClass(totalEconomicPnL),
             )}
             title="Toplam Ekonomik K/Z: Gerçekleşen (Net) + Açık Pozisyonlar (Unrealized)"
           >
@@ -550,7 +551,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
             <span
               className={cn(
                 "num font-semibold",
-                (fracToNum(summary?.totalUnrealizedPnl) ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400",
+                pnlTextClass(summary?.totalUnrealizedPnl),
               )}
             >
               {fmtUsdSigned(summary?.totalUnrealizedPnl ?? "0")}
@@ -561,7 +562,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
         </div>
 
         <div className="rounded-xl border border-border bg-[#151a24] p-4">
-          <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-slate-400">
+          <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-slate-400">
             <Gauge className="h-3.5 w-3.5" aria-hidden />
             Maruziyet / Marj
           </div>
@@ -570,7 +571,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
           </div>
           {/* Faz 25 (UIX-40): "L $3,230 / S $3,086" neyin değeri belirsizdi —
               açık pozisyon notional'ı + özkaynağa oranı net etiketle. */}
-          <div className="num mt-2 flex justify-between text-[11px] text-slate-400" title="Açık pozisyonların notional toplamı ve özkaynağa oranı">
+          <div className="num mt-2 flex justify-between text-xs text-slate-400" title="Açık pozisyonların notional toplamı ve özkaynağa oranı">
             <span>
               Long <span className="text-slate-200">{fmtUsd(summary?.longExposure, 0)}</span>
               <span className="text-slate-500"> · %{Math.round(longPct)}</span>
@@ -580,7 +581,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
               <span className="text-slate-500"> · %{Math.round(shortPct)}</span>
             </span>
           </div>
-          <div className="num mt-2.5 flex items-center justify-between border-t border-border/50 pt-2 text-[10px] text-slate-400">
+          <div className="num mt-2.5 flex items-center justify-between border-t border-border/50 pt-2 text-xs text-slate-400">
             <span>Sermaye Kullanımı: <span className="font-semibold text-slate-200">%{Math.round(utilPct)}</span></span>
             <span>Güvenlik Tamponu: <span className="font-semibold text-emerald-400">%{Math.round(freeBufferPct)}</span></span>
           </div>
@@ -650,7 +651,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
           icon={<Bot className="h-4 w-4 text-slate-500" aria-hidden />}
           right={
             <div className="flex items-center gap-2">
-              <div className="flex rounded-lg border border-border p-0.5 text-[10px]">
+              <div className="flex rounded-lg border border-border p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setBotFilter("all")}
@@ -697,7 +698,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
                     className="rounded-lg border border-border bg-base p-3 hover:border-emerald-500/50 hover:bg-emerald-500/5 transition-all text-left"
                   >
                     <div className="text-xs font-bold text-emerald-400">1. PAPER Simülasyonu 🚀</div>
-                    <p className="mt-1 text-[11px] text-slate-400">Sıfır riskle sanal bakiye üzerinde DCA veya Grid botu başlatın.</p>
+                    <p className="mt-1 text-xs text-slate-400">Sıfır riskle sanal bakiye üzerinde DCA veya Grid botu başlatın.</p>
                   </button>
                   <button
                     type="button"
@@ -705,7 +706,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
                     className="rounded-lg border border-border bg-base p-3 hover:border-cyan-500/50 hover:bg-cyan-500/5 transition-all text-left"
                   >
                     <div className="text-xs font-bold text-cyan-400">2. Borsa Anahtarı Ekle 🔑</div>
-                    <p className="mt-1 text-[11px] text-slate-400">Bybit veya OKX API anahtarınızı güvenli AES-256 kasasına kaydedin.</p>
+                    <p className="mt-1 text-xs text-slate-400">Bybit veya OKX API anahtarınızı güvenli AES-256 kasasına kaydedin.</p>
                   </button>
                   <button
                     type="button"
@@ -713,7 +714,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
                     className="rounded-lg border border-border bg-base p-3 hover:border-violet-500/50 hover:bg-violet-500/5 transition-all text-left"
                   >
                     <div className="text-xs font-bold text-violet-400">3. Backtest Lab 🧪</div>
-                    <p className="mt-1 text-[11px] text-slate-400">Geçmiş verilerle stratejinizi test edin ve LIVE sertifikası alın.</p>
+                    <p className="mt-1 text-xs text-slate-400">Geçmiş verilerle stratejinizi test edin ve LIVE sertifikası alın.</p>
                   </button>
                 </div>
               </div>
@@ -743,14 +744,14 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
                         b.config?.max_safety_orders != null &&
                         b.stats.safety_triggered >= b.config.max_safety_orders && (
                           <span
-                            className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 ring-1 ring-amber-500/40"
+                            className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-xs font-bold text-amber-300 ring-1 ring-amber-500/40"
                             title="Tüm güvenlik emirleri doldu (Kademe tükendi). Fiyat dönene veya sermaye eklenene kadar beklemede."
                           >
                             ⚠️ KADEME TÜKENDİ
                           </span>
                         )}
                     </div>
-                    <div className="num mt-1 text-[11px] text-slate-400">
+                    <div className="num mt-1 text-xs text-slate-400">
                       {b.symbol} · {kindLabel(b.kind)} ·{" "}
                       {b.stats.phase === "Open"
                         ? `Açık Deal: ${fmtFrac(b.stats.position_qty)} @ ${fmtFrac(b.stats.avg_price)}`
@@ -760,7 +761,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
                       {b.stats.tp_price ? fmtFrac(b.stats.tp_price) : "—"} / SL{" "}
                       {b.stats.sl_price ? fmtFrac(b.stats.sl_price) : "—"}
                     </div>
-                    <div className="num mt-0.5 text-[11px] text-slate-400">
+                    <div className="num mt-0.5 text-xs text-slate-400">
                       Deal: {b.stats.deals_closed} kapatıldı (W {b.stats.wins} / L {b.stats.losses}) · Komisyon{" "}
                       {fmtUsd(b.cumulativeFees, 4)} · <BotDayActivity botId={b.id} />
                     </div>
@@ -788,11 +789,11 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
                     )}
                   </div>
                   <div className="hidden shrink-0 text-right sm:block">
-                    <div className="text-[10px] uppercase text-slate-400">Net Kâr / Anlık</div>
+                    <div className="text-xs uppercase text-slate-400">Net Kâr / Anlık</div>
                     <div
                       className={cn(
                         "num text-lg font-bold",
-                        (fracToNum(b.stats.realized_gross) ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400",
+                        pnlTextClass(b.stats.realized_gross),
                       )}
                     >
                       {fmtUsdSigned(b.stats.realized_gross)}
@@ -800,8 +801,8 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
                     {b.unrealizedNow && b.unrealizedNow !== "0" && (
                       <div
                         className={cn(
-                          "num text-[11px] font-semibold",
-                          (fracToNum(b.unrealizedNow) ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400",
+                          "num text-xs font-semibold",
+                          pnlTextClass(b.unrealizedNow),
                         )}
                         title="Açık pozisyonun anlık gerçekleşmemiş kâr/zararı"
                       >
@@ -809,7 +810,10 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
                       </div>
                     )}
                   </div>
-                  <StatusPill status={b.status} className="hidden md:inline-flex" />
+                  {/* UIX inceleme 2026-12-08 (F1.5): rozet mobilde gizliydi, durum
+                      yalnız soldaki noktanın rengiyle anlaşılıyordu. Artık her boyutta
+                      metinli; ad sütunu kısalır. */}
+                  <StatusPill status={b.status} />
                 </button>
               ))}
             </div>
@@ -827,7 +831,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
             <span className="flex items-center gap-1.5">
               <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                  "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold",
                   connected ? "border-emerald-500/40 text-emerald-400" : "border-slate-600 text-slate-500",
                 )}
               >
@@ -842,7 +846,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
                 title={onlyAction ? "Yalnız işlem-önemli olaylar (FILL, RISK, TP/SL, HALT…) — equity tick'leri gizli" : "Tüm olaylar: equity tick'leri ve INFO günlükleri dahil"}
                 onClick={() => setOnlyAction((v) => !v)}
                 className={cn(
-                  "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors",
+                  "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold transition-colors",
                   onlyAction ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-300" : "border-slate-600 text-slate-500 hover:text-slate-300",
                 )}
               >
@@ -872,7 +876,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
                       <span className="shrink-0 text-slate-500">{fmtTimeShort(e.at)}</span>
                       <StreamTypeChip type={e.type} payload={e.payload} />
                       {bn && (
-                        <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-slate-300" title={String(e.payload.botId ?? "")}>
+                        <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-xs font-semibold text-slate-300" title={String(e.payload.botId ?? "")}>
                           {bn}
                         </span>
                       )}
@@ -906,7 +910,7 @@ export function Dashboard({ onInspect, onNewBot }: { onInspect: (id: string) => 
               Tüm botları tek seferde durdurur: açık pozisyonlar korunur, yeni emir üretimi durur.
               Onay çift aşamalıdır — önce niyet, sonra <span className="num font-bold text-rose-400">KILL</span> yazımı (sağ üst düğme).
             </p>
-            <div className="rounded-lg border border-rose-500/20 bg-rose-500/5 p-3 text-[11px] leading-relaxed text-slate-400">
+            <div className="rounded-lg border border-rose-500/20 bg-rose-500/5 p-3 text-xs leading-relaxed text-slate-400">
               <span className="font-semibold text-rose-400">Koruma katmanı:</span>{" "}
               8 zorunlu kapı (yapısal ihlalde emir reddi) · 10 piyasa koruması uyarı+onay (işlem engellemez).
               Ayrıntı: <span className="font-semibold text-slate-300">Bilgi → Sözleşme (8 Fail-Closed Gate)</span>.

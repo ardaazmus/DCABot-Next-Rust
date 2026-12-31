@@ -61,14 +61,28 @@ export function fmtUsd(s: string | number | null | undefined, dec = 2): string {
   return "$" + nf(dec, dec).format(v);
 }
 
-/** Signed USD with explicit plus sign for positives and minus before dollar for negatives. */
+/**
+ * Signed USD with explicit plus sign for positives and minus before dollar for negatives.
+ * Tam sıfır işaretsiz yazılır ("$0.00"): UIX inceleme 2026-12-08 (F1.6) — sıfır da
+ * "+$0.00" ile kâr gibi gösteriliyordu.
+ */
 export function fmtUsdSigned(s: string | number | null | undefined, dec = 2): string {
   const v = fracToNum(s);
   if (v === null) return "—";
+  if (v === 0) return "$" + nf(dec, dec).format(0);
   if (v < 0) {
     return "-$" + nf(dec, dec).format(Math.abs(v));
   }
   return "+$" + nf(dec, dec).format(v);
+}
+
+/** Kâr/zarar yönü: pozitif / negatif / tam sıfır / bilinmiyor (renk seçimi için). */
+export function pnlSign(s: string | number | null | undefined): "pos" | "neg" | "zero" | "unknown" {
+  const v = fracToNum(s);
+  if (v === null) return "unknown";
+  if (v > 0) return "pos";
+  if (v < 0) return "neg";
+  return "zero";
 }
 
 /** Percentage from a fraction-of-one value ("0.02" → "2.00%"). */

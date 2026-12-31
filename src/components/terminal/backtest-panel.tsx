@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { EquityChart } from "@/components/terminal/charts";
-import { EmptyState } from "@/components/terminal/bits";
+import { EmptyState, pnlTextClass } from "@/components/terminal/bits";
 import { TvChart, type TvMarker, type TvPlotSeries } from "@/components/terminal/tv-chart";
 import { apiBacktest } from "@/hooks/use-engine";
 import { fmtPctNum, fmtUsd } from "@/lib/format";
@@ -34,13 +34,13 @@ const NO_DEAL_TITLES: Record<string, string> = {
 function NoDealBox({ reasons }: { reasons: NonNullable<BacktestResult["noDealReasons"]> }) {
   return (
     <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
-      <div className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+      <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
         Neden deal açılmadı — motor kararı ({reasons.length} neden)
       </div>
       <ul className="mt-2 space-y-1.5">
         {reasons.map((r) => (
           <li key={r.code} className="text-xs leading-relaxed text-slate-300">
-            <span className="num rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+            <span className="num rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-xs font-bold text-amber-300">
               {r.code}
             </span>{" "}
             <span className="font-semibold text-slate-100">{NO_DEAL_TITLES[r.code] ?? r.code}</span>{" "}
@@ -77,7 +77,7 @@ export function BacktestResultView({ result, symbol, interval }: { result: Backt
   return (
     <div className="space-y-4">
       {(result.fundingWarning || result.mmrWarning) && (
-        <div className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-[11px] text-amber-200" role="status">
+        <div className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200" role="status">
           {result.fundingWarning && <p><span className="font-semibold">Funding verisi:</span> {result.fundingWarning}</p>}
           {result.mmrWarning && <p><span className="font-semibold">Bakım marjı:</span> {result.mmrWarning}</p>}
         </div>
@@ -120,7 +120,7 @@ export function BacktestResultView({ result, symbol, interval }: { result: Backt
       {/* Task 21 — fiyat grafiği: pine plot çizgileri + fill okları (bar penceresi varsa) */}
       {hasPlotChart && (
         <div className="rounded-xl border border-border bg-surface p-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
             Fiyat Grafiği — Pine Plotları + Fill İşaretleri
           </div>
           <div className="mt-2">
@@ -142,12 +142,12 @@ export function BacktestResultView({ result, symbol, interval }: { result: Backt
           height={260}
           color="#06B6D4"
         />
-        <div className="num mt-2 flex flex-wrap justify-between gap-2 text-[11px] text-slate-400">
+        <div className="num mt-2 flex flex-wrap justify-between gap-2 text-xs text-slate-400">
           <span>
             Başlangıç: <span className="text-slate-300">{fmtUsd(result.startEquity)}</span>
           </span>
           <span>
-            Bitiş: <span className={cn(ret >= 0 ? "text-emerald-400" : "text-rose-400")}>{fmtUsd(result.endEquity)}</span>
+            Bitiş: <span className={pnlTextClass(ret)}>{fmtUsd(result.endEquity)}</span>
           </span>
           <span>
             Bar: <span className="text-slate-300">{m.bars}</span> · Gate log: <span className="text-slate-300">{result.gateLogs}</span> · PF:{" "}
@@ -193,26 +193,26 @@ function FillRealismPanel({
     opt?.fill_realism && realism ? Math.max(0, opt.fill_realism.resting_touch - realism.resting_touch) : null;
   return (
     <div className="rounded-xl border border-border bg-surface p-4">
-      <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
         <Scale className="h-4 w-4 text-cyan-400" aria-hidden />
         Dolum Gerçekçiliği Ayrıştırıcı Analizi
       </div>
       {realism && (
-        <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-5">
+        <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
           <div className="rounded-lg border border-border p-2">
             <div className="text-slate-500">Marketable (Taker)</div>
             <div className="num text-base font-bold text-rose-300">{realism.marketable_taker}</div>
-            <div className="text-[9px] text-slate-400">piyasa emri / çapraz limit — taker fee</div>
+            <div className="text-xs text-slate-400">piyasa emri / çapraz limit — taker fee</div>
           </div>
           <div className="rounded-lg border border-border p-2">
             <div className="text-slate-500">Resting Touch</div>
             <div className="num text-base font-bold text-cyan-300">{realism.resting_touch}</div>
-            <div className="text-[9px] text-slate-400">bekleyen limit — 1 tick penetrasyon şartı</div>
+            <div className="text-xs text-slate-400">bekleyen limit — 1 tick penetrasyon şartı</div>
           </div>
           <div className="rounded-lg border border-border p-2">
             <div className="text-slate-500">Open Gap Better</div>
             <div className="num text-base font-bold text-emerald-300">{realism.open_gap_better}</div>
-            <div className="text-[9px] text-slate-400">gap ile daha iyi fiyattan — maker fee</div>
+            <div className="text-xs text-slate-400">gap ile daha iyi fiyattan — maker fee</div>
           </div>
           <div className="rounded-lg border border-border p-2">
             <div className="text-slate-500">Maker Fee Toplamı</div>
@@ -226,8 +226,8 @@ function FillRealismPanel({
       )}
       {opt && (
         <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
-          <div className="text-[11px] font-bold text-amber-300">Gerçekçi vs İyimser Dolum Karşılaştırması (aynı config, iki model)</div>
-          <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
+          <div className="text-xs font-bold text-amber-300">Gerçekçi vs İyimser Dolum Karşılaştırması (aynı config, iki model)</div>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
             <div>
               <div className="text-slate-500">Fill (gerçekçi → iyimser)</div>
               <div className="num font-bold text-slate-200">
@@ -250,14 +250,14 @@ function FillRealismPanel({
               <div className="num font-bold text-slate-200">{fmtPctNum(opt.total_return_pct)}</div>
             </div>
           </div>
-          <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
+          <p className="mt-2 text-xs leading-relaxed text-slate-400">
             İyimser modda fiyata TEĞET geçen fitiller &quot;dolmuş&quot; sayılır — canlı borsada bu emirlerin çoğu dolmaz. Gerçekçi
             koşu (varsayılan) 1 tick penetrasyon şartı arar; fark büyüdükçe backtest sonucu canlıda o kadar zor tekrarlanır.
           </p>
         </div>
       )}
       {pineWarnings.length > 0 && (
-        <div className="mt-3 rounded-lg border border-border-strong bg-surface p-2 text-[10px] text-slate-400">
+        <div className="mt-3 rounded-lg border border-border-strong bg-surface p-2 text-xs text-slate-400">
           <span className="font-bold text-slate-300">Pine uyarıları:</span>
           {pineWarnings.map((w, i) => (
             <div key={i}>· {w}</div>
@@ -288,7 +288,7 @@ function MetricTile({
   }[tone];
   return (
     <div className="rounded-lg border border-border bg-surface p-3">
-      <div className="truncate text-[10px] uppercase tracking-wider text-slate-400">{label}</div>
+      <div className="truncate text-xs uppercase tracking-wider text-slate-400">{label}</div>
       <div className={cn("mt-1 truncate text-lg font-semibold", mono && "num", cls)}>{value}</div>
     </div>
   );
@@ -370,7 +370,7 @@ export function StudioBacktestRunner({
                 onClick={() => setScMode(m)}
                 aria-pressed={scMode === m}
                 className={cn(
-                  "min-h-9 flex-1 rounded-md border px-1.5 py-1 text-[10px] font-bold transition-colors",
+                  "min-h-9 flex-1 rounded-md border px-1.5 py-1 text-xs font-bold transition-colors",
                   scMode === m ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300" : "border-border text-slate-500 hover:border-border-strong",
                 )}
               >

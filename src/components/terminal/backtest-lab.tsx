@@ -28,7 +28,7 @@ function certBadge(label: string, value: string, tone: "good" | "warn" | "bad" |
   return (
     <div className="rounded-lg border border-border bg-surface p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-bold tracking-wider text-slate-400">{label}</span>
+        <span className="text-xs font-bold tracking-wider text-slate-400">{label}</span>
         <span
           className={cn(
             "num rounded px-1.5 py-0.5 font-mono text-xs font-bold",
@@ -41,7 +41,7 @@ function certBadge(label: string, value: string, tone: "good" | "warn" | "bad" |
           {value}
         </span>
       </div>
-      <p className="mt-1 text-[10px] leading-tight text-slate-400">{hint}</p>
+      <p className="mt-1 text-xs leading-tight text-slate-400">{hint}</p>
     </div>
   );
 }
@@ -383,7 +383,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
                     setCert(null);
                   }}
                   className={cn(
-                    "min-h-11 flex-1 rounded-lg border px-2 py-2 text-[11px] font-bold",
+                    "min-h-11 flex-1 rounded-lg border px-2 py-2 text-xs font-bold",
                     kind === k
                       ? k === "DCA_LONG"
                         ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-300"
@@ -403,7 +403,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
               <Label htmlFor="bt-symbol" className="text-xs text-slate-400">
                 Sembol & Borsa
               </Label>
-              <span className="num font-mono text-[10px] text-slate-400">
+              <span className="num font-mono text-xs text-slate-400">
                 {marketsBusy ? "yükleniyor…" : `${instruments.length} çift`}
               </span>
             </div>
@@ -416,7 +416,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
                   onClick={() => setVenue(v)}
                   aria-pressed={venue === v}
                   className={cn(
-                    "min-h-9 flex-1 rounded-md border px-1.5 py-1 text-[10px] font-bold transition-colors",
+                    "min-h-9 flex-1 rounded-md border px-1.5 py-1 text-xs font-bold transition-colors",
                     venue === v
                       ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-300"
                       : "border-border text-slate-500 hover:border-border-strong",
@@ -433,7 +433,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
                   aria-pressed={category === c}
                   title={c === "linear" ? "Vadeli (Bybit Linear ~500 çift)" : "Spot"}
                   className={cn(
-                    "min-h-9 flex-1 rounded-md border px-1.5 py-1 text-[10px] font-bold uppercase transition-colors",
+                    "min-h-9 flex-1 rounded-md border px-1.5 py-1 text-xs font-bold uppercase transition-colors",
                     category === c
                       ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300"
                       : "border-border text-slate-500 hover:border-border-strong",
@@ -474,7 +474,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
                       )}
                     >
                       <span>{i.symbol}</span>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-xs text-slate-400">
                         {i.quote} · {i.max_leverage}x
                       </span>
                     </button>
@@ -484,7 +484,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
             </div>
             {/* P3-6 derinlik (L2 anlık görüntü) */}
             {ob && (
-              <div className="num flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[10px] text-slate-400" title={ob.note}>
+              <div className="num flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-slate-400" title={ob.note}>
                 <span className="text-slate-500">Derinlik:</span>
                 <span className="text-emerald-300">{ob.bestBid}</span>
                 <span className="text-slate-500">/</span>
@@ -505,7 +505,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
             )}
             {/* P3-2 rejim rozeti */}
             {regime && (
-              <div className="flex items-center gap-1.5 text-[10px]">
+              <div className="flex items-center gap-1.5 text-xs">
                 <span className="text-slate-500">Rejim:</span>
                 <span
                   title={regime.note}
@@ -522,7 +522,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
               </div>
             )}
             {selectedInstrument ? (
-              <div className="num flex flex-wrap gap-1 font-mono text-[10px] text-slate-400">
+              <div className="num flex flex-wrap gap-1 font-mono text-xs text-slate-400">
                 <span className="rounded bg-[#1a2233] px-1.5 py-0.5">tick {selectedInstrument.tick_size}</span>
                 <span className="rounded bg-[#1a2233] px-1.5 py-0.5">step {selectedInstrument.step_size}</span>
                 <span className="rounded bg-[#1a2233] px-1.5 py-0.5">minNot {selectedInstrument.min_notional}</span>
@@ -532,7 +532,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
               </div>
             ) : (
               instruments.length > 0 && symbolMatches.length === 0 && (
-                <p className="text-[10px] text-slate-400">Listede yok — serbest sembol olarak denenecek.</p>
+                <p className="text-xs text-slate-400">Listede yok — serbest sembol olarak denenecek.</p>
               )
             )}
           </div>
@@ -592,7 +592,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
                   title={o.t}
                   aria-pressed={fillModel === o.v}
                   className={cn(
-                    "min-h-11 flex-1 rounded-lg border px-2 py-2 text-[11px] font-bold",
+                    "min-h-11 flex-1 rounded-lg border px-2 py-2 text-xs font-bold",
                     fillModel === o.v
                       ? o.v === "REALISTIC"
                         ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-300"
@@ -625,15 +625,15 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
                   onClick={() => void runCalibration()}
                   disabled={calBusy}
                   title="Son 500 barın oynaklığından (2σ) başlangıç adımı öner — kaydırıcıyı otomatik ayarlar"
-                  className="rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300 transition-colors hover:bg-cyan-500/20 disabled:opacity-50"
+                  className="rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 text-xs font-bold text-cyan-300 transition-colors hover:bg-cyan-500/20 disabled:opacity-50"
                 >
                   {calBusy ? "…" : "Öner"}
                 </button>
               </span>
             </div>
-            {calError && <p className="text-[10px] text-rose-400">{calError}</p>}
+            {calError && <p className="text-xs text-rose-400">{calError}</p>}
             {cal && (
-              <p className="num text-[10px] text-slate-400" title={cal.note}>
+              <p className="num text-xs text-slate-400" title={cal.note}>
                 σ %{cal.sigmaPct} · %95 düşüş %{cal.q95DropPct} · öneri %{cal.suggestedDeviationPct} ({cal.bars} bar)
               </p>
             )}
@@ -676,7 +676,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
               {busy ? "Koşuyor…" : "BACKTEST"}
             </Button>
             <div className="flex min-h-11 min-w-40 flex-1 flex-col justify-center rounded-lg border border-border bg-surface px-3 py-1.5">
-              <label htmlFor="cert-attempts" className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              <label htmlFor="cert-attempts" className="text-xs font-semibold uppercase tracking-wide text-slate-400">
                 Deneme sayısı (DSR)
               </label>
               <Input
@@ -763,7 +763,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
 
         {/* P3-7 vadeli durum kartı */}
         {kind === "FUTURES_DCA" && fs && (
-          <div className="num mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2 font-mono text-[11px] text-slate-300" title={fs.note}>
+          <div className="num mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2 font-mono text-xs text-slate-300" title={fs.note}>
             <span className="font-bold text-amber-300">VADELİ {fs.symbol}</span>
             <span>maxLev {fs.maxLeverage ?? "—"}x</span>
             <span>tick {fs.tickSize ?? "—"}</span>
@@ -783,11 +783,11 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
             ekranında sonuç alanını itiyordu. İşlem güvenliği için tek tutulan
             bilgi delisting uyarısı; tam liste Kokpit'te. */}
         {news && news.delisting.active && (
-          <p className="mt-3 rounded border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[11px] font-bold text-rose-300">
+          <p className="mt-3 rounded border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-xs font-bold text-rose-300">
             DELISTING UYARISI: {news.delisting.headline}
           </p>
         )}
-        <p className="mt-3 text-[11px] text-slate-400">
+        <p className="mt-3 text-xs text-slate-400">
           Simülasyon Gate 4 (no-lookahead) ve Gate 5 (realism: MARKETABLE / RESTING / GAP-BETTER fill etiketleri) ile koşar;
           equity eğrisi exact rational hesaplanır, yalnızca gösterim katmanında ondalık gösterilir.
         </p>
@@ -797,7 +797,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
           Faz 25 (UIX-23): sağlayıcı/model/anahtar alanları bu panelden
           KALDIRILDI — Ayarlar › YZ Sağlayıcısı tek sahibi. */}
       <Panel title="YZ Yardımcı · Teşhis & Sohbet" icon={<Sparkles className="h-4 w-4 text-violet-400" aria-hidden />}>
-        <p className="text-[11px] text-slate-400">
+        <p className="text-xs text-slate-400">
           Sağlayıcı: <span className="font-semibold text-slate-300">{aiCfgLabel}</span> ·{" "}
           <span className="text-slate-500">Ayarlar → YZ Sağlayıcısı&apos;ndan değiştirilir</span>
         </p>
@@ -808,7 +808,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
               onClick={() => { setAiMode(o.v); setAiRes(null); setAiErr(null); }}
               aria-pressed={aiMode === o.v}
               className={cn(
-                "min-h-10 flex-1 rounded-lg border px-2 py-2 text-[11px] font-bold",
+                "min-h-10 flex-1 rounded-lg border px-2 py-2 text-xs font-bold",
                 aiMode === o.v
                   ? "border-violet-500/60 bg-violet-500/10 text-violet-300"
                   : "border-border text-slate-500 hover:border-border-strong",
@@ -853,19 +853,19 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
             {aiBusy ? "Soruyor…" : aiMode === "chat" ? "SOR" : "TEŞHİS ET"}
           </Button>
           {aiRes && (
-            <span className={cn("rounded px-2 py-1 font-mono text-[11px] font-bold", aiRes.verdict === "OK" ? "bg-emerald-500/15 text-emerald-300" : aiRes.verdict === "ABSTAIN" ? "bg-amber-500/15 text-amber-300" : "bg-rose-500/15 text-rose-300")}>
+            <span className={cn("rounded px-2 py-1 font-mono text-xs font-bold", aiRes.verdict === "OK" ? "bg-emerald-500/15 text-emerald-300" : aiRes.verdict === "ABSTAIN" ? "bg-amber-500/15 text-amber-300" : "bg-rose-500/15 text-rose-300")}>
               {aiRes.verdict} · {aiRes.elapsedMs}ms
             </span>
           )}
         </div>
         {aiErr && <p className="mt-2 text-xs text-rose-400">{aiErr}</p>}
         {aiRes && !aiRes.ok && aiRes.note && (
-          <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-[11px] leading-relaxed text-amber-300/90">{aiRes.note}</p>
+          <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs leading-relaxed text-amber-300/90">{aiRes.note}</p>
         )}
         {aiRes?.bullets && aiRes.bullets.length > 0 && (
           <ol className="mt-2 space-y-1.5">
             {aiRes.bullets.map((b, i) => (
-              <li key={i} className="rounded-lg border border-border bg-surface p-2.5 text-[11px] leading-relaxed">
+              <li key={i} className="rounded-lg border border-border bg-surface p-2.5 text-xs leading-relaxed">
                 <span className="font-bold text-violet-300">{i + 1}. {b.title}: </span>
                 <span className="text-slate-300">{b.text}</span>
               </li>
@@ -873,14 +873,14 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
           </ol>
         )}
         {aiRes?.text && (
-          <p className="mt-2 rounded-lg border border-border bg-surface p-2.5 text-[11px] leading-relaxed text-slate-300">{aiRes.text}</p>
+          <p className="mt-2 rounded-lg border border-border bg-surface p-2.5 text-xs leading-relaxed text-slate-300">{aiRes.text}</p>
         )}
         {aiRes?.sources && ((aiRes.sources.faqIds?.length ?? 0) + (aiRes.sources.glossaryCodes?.length ?? 0) > 0 || aiRes.sources.newsOk) && (
-          <p className="mt-1.5 text-[10px] text-slate-400">
+          <p className="mt-1.5 text-xs text-slate-400">
             kaynaklar:{aiRes.sources.faqIds?.map((f) => ` SSS:${f}`).join("")}{aiRes.sources.glossaryCodes?.map((g) => ` SÖZLÜK:${g}`).join("")}{aiRes.sources.newsOk ? " +haber" : ""} · model: {aiRes.model}
           </p>
         )}
-        <p className="mt-2 text-[10px] leading-tight text-slate-400">
+        <p className="mt-2 text-xs leading-tight text-slate-400">
           Salt-okunur kum havuzu: emir açma/iptal yetkisi yok; emir isteyen sorular otomatik reddedilir. Anahtar yalnız istek gövdesinde taşınır — Ayarlar&apos;a ya da diske yazılmaz.
         </p>
       </Panel>
@@ -911,7 +911,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
                 >
                   SERTİFİKA HÜKMÜ: {verdict === "GECTI" ? "GECTI ✓ — LIVE kapısından geçer" : "KALDI — sertifikasız strateji canlıya eklenemez"}
                   {gates.length > 0 && (
-                    <span className="mt-1 block text-[11px] font-normal opacity-90">
+                    <span className="mt-1 block text-xs font-normal opacity-90">
                       {gates.map((g) => `${g.pass ? "✓" : "✗"} ${g.label} (eşik ${g.threshold}, değer ${g.value})`).join(" · ")}
                     </span>
                   )}
@@ -951,7 +951,7 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
                   {certBadge("MC ORT. MDD", `${c.mc_mean_mdd_pct}%`, parseFloat(c.mc_mean_mdd_pct) <= 15 ? "good" : parseFloat(c.mc_mean_mdd_pct) <= 30 ? "warn" : "bad", "Yol bazlı ortalama maks. düşüş")}
                 </div>
                 {cert.base && (
-                  <div className="flex flex-wrap gap-2 text-[11px] text-slate-400">
+                  <div className="flex flex-wrap gap-2 text-xs text-slate-400">
                     <span className="rounded bg-surface px-2 py-1">Temel: getiri {cert.base.totalReturnPct}%</span>
                     <span className="rounded bg-surface px-2 py-1">MDD {cert.base.maxDrawdownPct}%</span>
                     <span className="rounded bg-surface px-2 py-1">Per-bar SR (×100) {cert.base.sharpeDisplay}</span>
@@ -959,12 +959,12 @@ export function BacktestLab({ onGoWizard }: { onGoWizard?: () => void } = {}) {
                   </div>
                 )}
                 {c.warnings.length > 0 && (
-                  <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-[11px] text-amber-300/90">
+                  <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs text-amber-300/90">
                     <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
                     <span>{c.warnings.join(" · ")}</span>
                   </div>
                 )}
-                <p className="text-[10px] leading-tight text-slate-400">
+                <p className="text-xs leading-tight text-slate-400">
                   WFE: walk-forward OOS/IS getiri oranı · DSR: Bailey–López de Prado deflated Sharpe (deneme varyansı ile söndürülmüş) · PBO: CSCV kombinatoryal aşırı-uyum olasılığı · MC: dairesel blok bootstrap, xorshift deterministik tohum.
                 </p>
               </div>

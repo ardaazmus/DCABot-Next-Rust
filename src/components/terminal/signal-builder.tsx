@@ -412,7 +412,7 @@ function NumInput(props: {
 
   return (
     <div className="flex flex-col gap-0.5">
-      <Label htmlFor={id} className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
+      <Label htmlFor={id} className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {label}
       </Label>
       <Input
@@ -445,7 +445,7 @@ function SpecEditor(props: {
   const family = spec.key;
   const fields = PARAM_FIELDS[family];
   const outputs = OUTPUT_OPTIONS[family];
-  const triggerCls = "h-7 text-[11px]";
+  const triggerCls = "h-7 text-xs";
 
   return (
     <div className="flex flex-wrap items-end gap-x-1.5 gap-y-1.5">
@@ -526,7 +526,7 @@ function GatePill({ isAnd, onToggle }: { isAnd: boolean; onToggle: () => void })
           aria-label={isAnd ? "Mantık kapısını VEYA'ya çevir" : "Mantık kapısını VE'ye çevir"}
           title="VE ↔ VEYA"
           className={cn(
-            "rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-widest transition-colors",
+            "rounded-full border px-2.5 py-0.5 text-xs font-bold tracking-widest transition-colors",
             isAnd
               ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
               : "border-amber-500/50 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20",
@@ -587,7 +587,7 @@ function NodeView(props: NodeViewProps) {
       <div className="mb-1 flex flex-wrap items-center gap-1.5">
         <span
           className={cn(
-            "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide",
+            "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold tracking-wide",
             isAnd
               ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
               : "border-amber-500/40 bg-amber-500/10 text-amber-400",
@@ -600,7 +600,7 @@ function NodeView(props: NodeViewProps) {
           <Button
             variant="outline"
             size="sm"
-            className="h-6 gap-1 px-2 text-[11px]"
+            className="h-6 gap-1 px-2 text-xs"
             onClick={props.onAddNestedGroup}
             disabled={!canNestGroup}
             title="Yeni alt grup (2 varsayılan koşul)"
@@ -612,7 +612,7 @@ function NodeView(props: NodeViewProps) {
         <Button
           variant="outline"
           size="sm"
-          className="h-6 gap-1 px-2 text-[11px]"
+          className="h-6 gap-1 px-2 text-xs"
           onClick={() => props.onAddCondition(path)}
           disabled={node.children.length >= MAX_CHILDREN_PER_GROUP}
           title={`Grup başına en fazla ${MAX_CHILDREN_PER_GROUP} koşul`}
@@ -686,7 +686,7 @@ function ConditionRow(props: {
           value={cond.op}
           onValueChange={(v) => onNodeChange(path, { ...cond, op: v as CompareOp })}
         >
-          <SelectTrigger size="sm" className="h-7 w-[152px] text-[11px]" aria-label="Operatör">
+          <SelectTrigger size="sm" className="h-7 w-[152px] text-xs" aria-label="Operatör">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -709,7 +709,7 @@ function ConditionRow(props: {
               aria-pressed={cond.right.kind === "number"}
               onClick={() => switchRightSide("number")}
               className={cn(
-                "px-2 text-[11px] font-medium transition-colors",
+                "px-2 text-xs font-medium transition-colors",
                 cond.right.kind === "number"
                   ? "bg-primary/15 text-primary"
                   : "text-muted-foreground hover:bg-muted/40",
@@ -722,7 +722,7 @@ function ConditionRow(props: {
               aria-pressed={cond.right.kind === "indicator"}
               onClick={() => switchRightSide("indicator")}
               className={cn(
-                "px-2 text-[11px] font-medium transition-colors",
+                "px-2 text-xs font-medium transition-colors",
                 cond.right.kind === "indicator"
                   ? "bg-primary/15 text-primary"
                   : "text-muted-foreground hover:bg-muted/40",
@@ -767,7 +767,7 @@ function ConditionRow(props: {
       </div>
 
       {crossMismatch && (
-        <p className="mt-1.5 text-[10px] text-amber-400">
+        <p className="mt-1.5 text-xs text-amber-400">
           Kesişim: sağ taraf aynı zaman diliminde olmalı
         </p>
       )}
@@ -924,7 +924,7 @@ export function SignalBuilder({ value, onChange, symbol, baseInterval, venue = "
           <Badge
             variant="outline"
             className={cn(
-              "text-[9px] font-semibold tracking-wide",
+              "text-xs font-semibold tracking-wide",
               root.op === "And"
                 ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
                 : "border-amber-500/40 bg-amber-500/10 text-amber-400",
@@ -944,7 +944,7 @@ export function SignalBuilder({ value, onChange, symbol, baseInterval, venue = "
         <>
           {/* 6 — one-click 3Commas presets */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-semibold tracking-widest text-muted-foreground">
+            <span className="text-xs font-semibold tracking-widest text-muted-foreground">
               HAZIR ŞABLONLAR
             </span>
             {PRESETS.map((p) => (
@@ -952,7 +952,7 @@ export function SignalBuilder({ value, onChange, symbol, baseInterval, venue = "
                 key={p.label}
                 type="button"
                 onClick={() => onChange({ root: p.build(baseTf) })}
-                className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-card/50 px-2 py-0.5 text-[10px] font-medium text-slate-300 transition-colors hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-300"
+                className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-card/50 px-2 py-0.5 text-xs font-medium text-slate-300 transition-colors hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-300"
                 title="Tüm koşul ağacının üzerine yazar"
               >
                 <Zap className="h-3 w-3" aria-hidden />
@@ -980,7 +980,7 @@ export function SignalBuilder({ value, onChange, symbol, baseInterval, venue = "
 
           {/* 8 — summary line */}
           <p
-            className="truncate font-mono text-[10px] text-muted-foreground"
+            className="truncate font-mono text-xs text-muted-foreground"
             title={describeNode(root)}
           >
             {describeNode(root)}
@@ -989,17 +989,17 @@ export function SignalBuilder({ value, onChange, symbol, baseInterval, venue = "
           {/* 7 — live preview chip */}
           <div className="rounded-md border border-border/50 bg-muted/20 p-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-semibold tracking-widest text-muted-foreground">
+              <span className="text-xs font-semibold tracking-widest text-muted-foreground">
                 CANLI ÖNİZLEME
               </span>
               {visiblePreviewLoading && !visiblePreview && (
-                <span className="text-[10px] text-muted-foreground">değerleniyor…</span>
+                <span className="text-xs text-muted-foreground">değerleniyor…</span>
               )}
               {!visiblePreviewLoading && !visiblePreview && !visiblePreviewError && (
-                <span className="text-[10px] text-muted-foreground">bekleniyor…</span>
+                <span className="text-xs text-muted-foreground">bekleniyor…</span>
               )}
               {visiblePreviewError && !visiblePreview && (
-                <span className="text-[10px] text-muted-foreground" title={visiblePreviewError}>
+                <span className="text-xs text-muted-foreground" title={visiblePreviewError}>
                   canlı önizleme yok
                 </span>
               )}
@@ -1007,7 +1007,7 @@ export function SignalBuilder({ value, onChange, symbol, baseInterval, venue = "
                 <Badge
                   variant="outline"
                   className={cn(
-                    "text-[9px] font-semibold tracking-wide",
+                    "text-xs font-semibold tracking-wide",
                     visiblePreview.met
                       ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
                       : "border-rose-500/40 bg-rose-500/10 text-rose-400",
@@ -1020,21 +1020,21 @@ export function SignalBuilder({ value, onChange, symbol, baseInterval, venue = "
             {visiblePreview?.leaves && visiblePreview.leaves.length > 0 && (
               <ul className="mt-1.5 space-y-1">
                 {visiblePreview.leaves.map((leaf, i) => (
-                  <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px]">
+                  <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                     <span className="font-mono text-slate-300">{leaf.desc}</span>
                     <span className="font-mono text-muted-foreground">
                       {fmtMetric(leaf.left_value)} → {fmtMetric(leaf.right_value)}
                     </span>
                     {leaf.warmup ? (
-                      <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 text-[9px] font-semibold text-amber-400">
+                      <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 text-xs font-semibold text-amber-400">
                         ısınıyor
                       </span>
                     ) : leaf.met ? (
-                      <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1 text-[9px] font-semibold text-emerald-400">
+                      <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1 text-xs font-semibold text-emerald-400">
                         ✓ sağlandı
                       </span>
                     ) : (
-                      <span className="rounded border border-rose-500/40 bg-rose-500/10 px-1 text-[9px] font-semibold text-rose-400">
+                      <span className="rounded border border-rose-500/40 bg-rose-500/10 px-1 text-xs font-semibold text-rose-400">
                         ✗ değil
                       </span>
                     )}

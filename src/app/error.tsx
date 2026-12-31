@@ -37,7 +37,7 @@ export default function ErrorBoundary({
           <p className="font-bold text-slate-300">İstisna Mesajı:</p>
           <p className="mt-1 break-words">{error.message || "Bilinmeyen istemci hatası"}</p>
           {error.digest && (
-            <p className="mt-2 text-[10px] text-slate-500">Digest: {error.digest}</p>
+            <p className="mt-2 text-xs text-slate-500">Digest: {error.digest}</p>
           )}
         </div>
 

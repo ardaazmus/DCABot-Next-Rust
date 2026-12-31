@@ -110,17 +110,17 @@ function LiquidationBar({ anchor, liq, leverage, direction }: { anchor: number; 
           style={direction === "long" ? { width: `${liqPct}%` } : { left: `${liqPct}%`, width: `${100 - liqPct}%` }}
         />
         <div className="absolute inset-y-0 w-0.5 bg-slate-100" style={{ left: `${anchorPct}%` }} />
-        <span className={`num absolute ${direction === "short" ? "right-2" : "left-2"} top-1/2 -translate-y-1/2 text-[10px] font-bold text-white/90`}>
+        <span className={`num absolute ${direction === "short" ? "right-2" : "left-2"} top-1/2 -translate-y-1/2 text-xs font-bold text-white/90`}>
           LIQ {fmtNum(liq, 2)}
         </span>
         <span
-          className="num absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[10px] font-bold text-slate-100"
+          className="num absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-xs font-bold text-slate-100"
           style={{ left: `calc(${anchorPct}% + 6px)` }}
         >
           ▲ ANCHOR {fmtNum(anchor, 2)}
         </span>
       </div>
-      <div className="mt-1.5 flex justify-between text-[10px] text-slate-400">
+      <div className="mt-1.5 flex justify-between text-xs text-slate-400">
         <span className="num">{fmtNum(min, 2)}</span>
         <span className="num">{fmtNum(max, 2)}</span>
       </div>
@@ -196,7 +196,7 @@ function BracketsPanel({ symbol }: { symbol: string }) {
           <button
             key={v}
             onClick={() => { setVenue(v); setTiers(null); setSource(null); setReason(null); }}
-            className={cn("rounded-lg border px-3 py-1.5 font-mono text-[11px] font-bold", venue === v ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300" : "border-border text-slate-500")}
+            className={cn("rounded-lg border px-3 py-1.5 font-mono text-xs font-bold", venue === v ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300" : "border-border text-slate-500")}
           >
             {v}
           </button>
@@ -208,10 +208,10 @@ function BracketsPanel({ symbol }: { symbol: string }) {
           {editing ? "Tabloya dön" : "Elle gir"}
         </Button>
       </div>
-      {reason && <p role="alert" className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-300">{reason}</p>}
+      {reason && <p role="alert" className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-300">{reason}</p>}
       {rows && rows.length > 0 && (
         <div className="mt-2 overflow-x-auto rounded-lg border border-border">
-          <table className="w-full min-w-[520px] text-left text-[11px]">
+          <table className="w-full min-w-[520px] text-left text-xs">
             <thead>
               <tr className="border-b border-border text-slate-500">
                 <th className="px-2 py-1.5 font-semibold">#</th>
@@ -233,27 +233,27 @@ function BracketsPanel({ symbol }: { symbol: string }) {
                     <td className="px-2 py-1.5 text-slate-500">{i + 1}</td>
                     <td className="px-2 py-1.5 text-slate-200">
                       {editing
-                        ? <Input value={floor} onChange={(e) => setCell(i, "floor", e.target.value)} inputMode="decimal" aria-label={`${i + 1}. kademe taban`} className="h-8 border-border-strong bg-surface font-mono text-[11px]" />
+                        ? <Input value={floor} onChange={(e) => setCell(i, "floor", e.target.value)} inputMode="decimal" aria-label={`${i + 1}. kademe taban`} className="h-8 border-border-strong bg-surface font-mono text-xs" />
                         : fmtUsd(floor, 0)}
                     </td>
                     <td className="px-2 py-1.5 text-slate-200">
                       {editing
-                        ? <Input value={cap} onChange={(e) => setCell(i, "cap", e.target.value)} inputMode="decimal" placeholder="boş = ∞" aria-label={`${i + 1}. kademe tavan`} className="h-8 border-border-strong bg-surface font-mono text-[11px]" />
+                        ? <Input value={cap} onChange={(e) => setCell(i, "cap", e.target.value)} inputMode="decimal" placeholder="boş = ∞" aria-label={`${i + 1}. kademe tavan`} className="h-8 border-border-strong bg-surface font-mono text-xs" />
                         : (cap === "" ? "∞" : fmtUsd(cap, 0))}
                     </td>
                     <td className="px-2 py-1.5 text-slate-200">
                       {editing
-                        ? <Input value={mmr} onChange={(e) => setCell(i, "mmr", e.target.value)} inputMode="decimal" placeholder="0.005" aria-label={`${i + 1}. kademe oran`} className="h-8 border-border-strong bg-surface font-mono text-[11px]" />
+                        ? <Input value={mmr} onChange={(e) => setCell(i, "mmr", e.target.value)} inputMode="decimal" placeholder="0.005" aria-label={`${i + 1}. kademe oran`} className="h-8 border-border-strong bg-surface font-mono text-xs" />
                         : mmrPct(mmr)}
                     </td>
                     <td className="px-2 py-1.5 text-slate-200">
                       {editing
-                        ? <Input value={cum} onChange={(e) => setCell(i, "cum", e.target.value)} inputMode="decimal" placeholder="0" aria-label={`${i + 1}. kademe kümülatif`} className="h-8 border-border-strong bg-surface font-mono text-[11px]" />
+                        ? <Input value={cum} onChange={(e) => setCell(i, "cum", e.target.value)} inputMode="decimal" placeholder="0" aria-label={`${i + 1}. kademe kümülatif`} className="h-8 border-border-strong bg-surface font-mono text-xs" />
                         : fmtUsd(cum, 0)}
                     </td>
                     {editing && manual.length > 1 && (
                       <td className="px-2 py-1.5">
-                        <button onClick={() => setManual((m) => m.filter((_, j) => j !== i))} aria-label={`${i + 1}. kademeyi sil`} className="text-[11px] text-rose-400 hover:text-rose-300">sil</button>
+                        <button onClick={() => setManual((m) => m.filter((_, j) => j !== i))} aria-label={`${i + 1}. kademeyi sil`} className="text-xs text-rose-400 hover:text-rose-300">sil</button>
                       </td>
                     )}
                   </tr>
@@ -268,10 +268,10 @@ function BracketsPanel({ symbol }: { symbol: string }) {
           <Button size="sm" variant="outline" className="min-h-9 border-border-strong" onClick={() => setManual((m) => [...m, { ...EMPTY_TIER }])}>
             Kademe ekle
           </Button>
-          <span className="self-center text-[10px] text-slate-400">Elle girilen kademeler yalnızca bu oturumda durur — kaydedilmez, tahmine katılmaz.</span>
+          <span className="self-center text-xs text-slate-400">Elle girilen kademeler yalnızca bu oturumda durur — kaydedilmez, tahmine katılmaz.</span>
         </div>
       )}
-      <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
+      <p className="mt-2 text-xs leading-relaxed text-slate-400">
         Hesaplayıcı likidasyon tahmini tek-kademe (%0.5 MMR) kullanır — bu tablo operatör referansıdır, tahmine katılmaz. Kademe yoksa sahte kademe üretilmez.
       </p>
     </Panel>
@@ -368,10 +368,10 @@ function DcaCalc({
   const m20From = res?.m20.firstUnreachableLevel ?? null;
 
   return (
-    <div className="grid gap-4 xl:grid-cols-3">
+    <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-3">
       <Panel title="DCA Parametreleri" icon={<CalcIcon className="h-4 w-4 text-slate-500" aria-hidden />}>
         <div className="space-y-4">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <NumIn label="Anchor" value={anchor} onChange={onAnchorChange} />
             <NumIn label="Base" value={base} onChange={setBase} />
             <NumIn label="Safety" value={safety} onChange={setSafety} />
@@ -392,7 +392,7 @@ function DcaCalc({
           {slOn && <SlideField label="SL %" value={sl} min={0.5} max={30} step={0.1} fmt={(v) => `${v.toFixed(1)}%`} onChange={setSl} />}
           {slOn && deviation > 0 && sl <= deviation && (
             /* Faz 25 (UIX-31): "M20 CONFLICT RISK" → insan dili. */
-            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-300">
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-300">
               <AlertTriangle className="mr-1 inline h-3.5 w-3.5" aria-hidden />
               SL %{sl}, güvenlik merdiveninden önce tetikleniyor (sapma %{deviation}) — Risk Motoru bölümünde onay istenecek.
             </div>
@@ -400,13 +400,13 @@ function DcaCalc({
           <div className="flex gap-2">
             <button
               onClick={() => onMarketChange("spot")}
-              className={cn("flex-1 rounded-lg border px-2 py-2 text-[11px] font-bold", market === "spot" ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300" : "border-border text-slate-500")}
+              className={cn("flex-1 rounded-lg border px-2 py-2 text-xs font-bold", market === "spot" ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300" : "border-border text-slate-500")}
             >
               SPOT
             </button>
             <button
               onClick={() => onMarketChange("linear")}
-              className={cn("flex-1 rounded-lg border px-2 py-2 text-[11px] font-bold", market === "linear" ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300" : "border-border text-slate-500")}
+              className={cn("flex-1 rounded-lg border px-2 py-2 text-xs font-bold", market === "linear" ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300" : "border-border text-slate-500")}
             >
               LINEAR
             </button>
@@ -417,7 +417,7 @@ function DcaCalc({
                 type="button"
                 onClick={() => setDirection("long")}
                 className={cn(
-                  "flex-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold",
+                  "flex-1 rounded-lg border px-2 py-1.5 text-xs font-bold",
                   direction === "long" ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-300" : "border-border text-slate-500"
                 )}
               >
@@ -427,7 +427,7 @@ function DcaCalc({
                 type="button"
                 onClick={() => setDirection("short")}
                 className={cn(
-                  "flex-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold",
+                  "flex-1 rounded-lg border px-2 py-1.5 text-xs font-bold",
                   direction === "short" ? "border-rose-500/60 bg-rose-500/10 text-rose-300" : "border-border text-slate-500"
                 )}
               >
@@ -476,7 +476,7 @@ function DcaCalc({
                 dir={direction}
               />
               {m20From !== null && (
-                <p className="px-2 pb-1 pt-2 text-[11px] text-rose-400">
+                <p className="px-2 pb-1 pt-2 text-xs text-rose-400">
                   <AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden />
                   L{m20From}&apos;den itibaren seviyeler SL öncesinde erişilemez: yön dışındaki SL tarafında kalan seviyeler nötr, erişilebilirlik çatışmaları kırmızı işaretlenir.
                 </p>
@@ -568,15 +568,15 @@ function GridCalc({ micro }: { micro: MicroStructure }) {
   }, [lower, upper, levels, mode, notional, micro]);
 
   return (
-    <div className="grid gap-4 xl:grid-cols-3">
+    <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-3">
       <Panel title="Grid Parametreleri" icon={<Grid3x3 className="h-4 w-4 text-slate-500" aria-hidden />}>
         <div className="space-y-4">
           {/* Faz 10 — otomatik öneri: menzil + sigma → dört girdiyi doldurur */}
           <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-2.5 space-y-2">
-            <p className="text-[11px] font-bold text-cyan-300">Otomatik Grid Önerisi</p>
+            <p className="text-xs font-bold text-cyan-300">Otomatik Grid Önerisi</p>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label className="text-[10px] text-slate-400">Sembol</Label>
+                <Label className="text-xs text-slate-400">Sembol</Label>
                 <Input
                   value={gsSymbol}
                   onChange={(e) => setGsSymbol(e.target.value.toUpperCase())}
@@ -586,7 +586,7 @@ function GridCalc({ micro }: { micro: MicroStructure }) {
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-[10px] text-slate-400">Toplam Yatırım (USDT)</Label>
+                <Label className="text-xs text-slate-400">Toplam Yatırım (USDT)</Label>
                 <Input
                   value={gsInvestment}
                   onChange={(e) => setGsInvestment(e.target.value)}
@@ -600,14 +600,14 @@ function GridCalc({ micro }: { micro: MicroStructure }) {
               type="button"
               onClick={() => void runGridSuggest()}
               disabled={gsBusy}
-              className="h-8 w-full text-[11px] font-bold"
+              className="h-8 w-full text-xs font-bold"
               title="Son 500 barın menzili ve oynaklığından alt/üst/seviye/notional öner — girdileri otomatik doldurur"
             >
               {gsBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Grid3x3 className="h-3.5 w-3.5" aria-hidden />}
               Otomatik Öner
             </Button>
-            {gsInfo && <p className="num text-[10px] text-cyan-200/80">{gsInfo}</p>}
-            {gsErr && <p className="text-[10px] text-rose-400">{gsErr}</p>}
+            {gsInfo && <p className="num text-xs text-cyan-200/80">{gsInfo}</p>}
+            {gsErr && <p className="text-xs text-rose-400">{gsErr}</p>}
           </div>
           <div className="grid grid-cols-2 gap-2">
             <NumIn label="Alt Sınır" value={lower} onChange={setLower} />
@@ -619,7 +619,7 @@ function GridCalc({ micro }: { micro: MicroStructure }) {
                 key={m}
                 onClick={() => setMode(m)}
                 className={cn(
-                  "flex-1 rounded-lg border px-2 py-2 text-[11px] font-bold",
+                  "flex-1 rounded-lg border px-2 py-2 text-xs font-bold",
                   mode === m ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300" : "border-border text-slate-500",
                 )}
               >
@@ -680,7 +680,7 @@ function MiniStat({ label, value, tone = "slate" }: { label: string; value: stri
   }[tone];
   return (
     <div className="rounded-lg border border-border bg-surface p-3">
-      <div className="truncate text-[10px] uppercase tracking-wider text-slate-400">{label}</div>
+      <div className="truncate text-xs uppercase tracking-wider text-slate-400">{label}</div>
       <div className={cn("num mt-1 truncate text-sm font-semibold", cls)}>{value}</div>
     </div>
   );
@@ -788,12 +788,12 @@ export function CalculatorView() {
           {/* Faz 25 (UIX-31): modül kodları kullanıcıya sızmıyordu — tek cümle. */}
           Sandbox hesaplayıcı — motorla birebir aynı hesap çekirdeği (tam-rasyonel aritmetik).
           {dcaAnchor && (
-            <span className="rounded border border-border-strong bg-surface px-2 py-0.5 font-mono text-[10px] text-slate-400">
+            <span className="rounded border border-border-strong bg-surface px-2 py-0.5 font-mono text-xs text-slate-400">
               {symbol} 1h close: {dcaAnchor}
             </span>
           )}
           <span
-            className="rounded border border-border-strong bg-surface px-2 py-0.5 font-mono text-[10px] text-slate-400"
+            className="rounded border border-border-strong bg-surface px-2 py-0.5 font-mono text-xs text-slate-400"
             title={microLive ? `${symbol} (${market}) enstrüman verisi canlı çekildi` : "Enstrüman verisi alınamadı — varsayılan mikro-yapı kullanılıyor"}
           >
             {microLive ? "canlı" : "varsayılan"} tick {micro.tickSize} · step {micro.stepSize} · fee {micro.makerFee}/{micro.takerFee}

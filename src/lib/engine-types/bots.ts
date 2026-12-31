@@ -17,7 +17,8 @@ export interface Health {
     activeBots: number;
     totalBots: number;
     db: string;
-    lastTickAgeS: number;
+    // Denetim 2026-12-30: henüz hiç tick yokken motor null döner (eskiden ≈1.79e9).
+    lastTickAgeS: number | null;
     lastTickMs: number;
     note?: string;
   } | null;

@@ -171,3 +171,26 @@
 .glow-rose {
   box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.3), 0 0 24px rgba(244, 63, 94, 0.08);
 }
+
+/* Touch controls need a usable hit area even when their visual styling is compact. */
+@media (pointer: coarse) {
+  :where(
+      a[href],
+      button,
+      input,
+      select,
+      textarea,
+      summary,
+      [role="button"],
+      [role="tab"],
+      [role="menuitem"],
+      [role="option"]
+    ) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  :where(label:has(input[type="checkbox"], input[type="radio"])) {
+    min-height: 44px;
+  }
+}

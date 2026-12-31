@@ -226,7 +226,7 @@ export function DealProgressBar({
             </span>
             <span
               className={cn(
-                "num rounded px-1.5 py-0.2 text-[10px] font-bold",
+                "num rounded px-1.5 py-0.2 text-xs font-bold",
                 metrics.isProfitable ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400"
               )}
             >
@@ -236,14 +236,14 @@ export function DealProgressBar({
 
           <div className="flex items-center gap-2">
             {marginMode && metrics.liqTier && (
-              <span className={cn("rounded border px-1.5 py-0.5 text-[9px] font-bold", metrics.liqTier.border, metrics.liqTier.bg, metrics.liqTier.color)}>
+              <span className={cn("rounded border px-1.5 py-0.5 text-xs font-bold", metrics.liqTier.border, metrics.liqTier.bg, metrics.liqTier.color)}>
                 Liq: %{metrics.liqDistFromCurPct?.toFixed(1)} ({metrics.liqTier.label})
               </span>
             )}
             {unrealizedPnl && (
               <span
                 className={cn(
-                  "num rounded px-1.5 py-0.5 text-[10px] font-bold",
+                  "num rounded px-1.5 py-0.5 text-xs font-bold",
                   metrics.isProfitable ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400"
                 )}
               >
@@ -255,7 +255,7 @@ export function DealProgressBar({
 
         {/* Multi-point bar: AVG -> Current Pin -> TP */}
         <div className="space-y-1">
-          <div className="flex items-center justify-between text-[10px] text-slate-400">
+          <div className="flex items-center justify-between text-xs text-slate-400">
             <span className="flex items-center gap-1">
               <Target className="h-3 w-3 text-cyan-400" />
               <span>AVG: {fmtFrac(metrics.avg)}</span>
@@ -284,7 +284,7 @@ export function DealProgressBar({
         </div>
 
         {/* Footer: SO Stepper & Next SO distance */}
-        <div className="flex items-center justify-between border-t border-border/40 pt-1.5 text-[10px] text-slate-400">
+        <div className="flex items-center justify-between border-t border-border/40 pt-1.5 text-xs text-slate-400">
           <div className="flex items-center gap-1.5">
             <span className="font-medium">SO {safetyTriggered}/{maxSo}:</span>
             <div className="flex items-center gap-1">
@@ -303,7 +303,7 @@ export function DealProgressBar({
               })}
             </div>
             {isBagHolding && (
-              <span className="rounded bg-rose-500/20 px-1 py-0.2 text-[9px] font-bold text-rose-300">
+              <span className="rounded bg-rose-500/20 px-1 py-0.2 text-xs font-bold text-rose-300">
                 ⚠️ Kademe Bitti
               </span>
             )}
@@ -325,14 +325,14 @@ export function DealProgressBar({
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {/* Şimdiki Fiyat (Mark) */}
         <div className="rounded-lg border border-cyan-500/40 bg-cyan-950/20 p-3 shadow-[0_0_15px_rgba(6,182,212,0.08)]">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-cyan-300">
             <span className="flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
               📍 ŞİMDİKİ FİYAT
             </span>
             <span
               className={cn(
-                "num rounded px-1.5 py-0.5 text-[10px] font-bold",
+                "num rounded px-1.5 py-0.5 text-xs font-bold",
                 metrics.isProfitable ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"
               )}
             >
@@ -340,7 +340,7 @@ export function DealProgressBar({
             </span>
           </div>
           <div className="num mt-1.5 text-xl font-black text-cyan-100">{fmtFrac(metrics.cur)}</div>
-          <div className="mt-1 text-[10px] text-slate-400">
+          <div className="mt-1 text-xs text-slate-400">
             {metrics.devFromAvgPct === 0
               ? "Maliyet seviyesinde (Başabaş)"
               : metrics.isProfitable
@@ -351,29 +351,29 @@ export function DealProgressBar({
 
         {/* Başabaş (AVG Entry) */}
         <div className="rounded-lg border border-border/70 bg-surface/90 p-3">
-          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
             <span className="flex items-center gap-1 text-blue-400">
               <Target className="h-3 w-3" /> BAŞABAŞ (AVG)
             </span>
           </div>
           <div className="num mt-1.5 text-xl font-bold text-slate-100">{fmtFrac(metrics.avg)}</div>
-          <div className="mt-1 text-[10px] text-slate-400">Ağırlıklı pozisyon maliyeti</div>
+          <div className="mt-1 text-xs text-slate-400">Ağırlıklı pozisyon maliyeti</div>
         </div>
 
         {/* Hedef (Take Profit) */}
         <div className="rounded-lg border border-border/70 bg-surface/90 p-3">
-          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
             <span className="flex items-center gap-1 text-emerald-400">
               <Flag className="h-3 w-3" /> HEDEF (TP)
             </span>
             {metrics.distToTpPct != null && (
-              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-400">
+              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-xs font-bold text-emerald-400">
                 %{metrics.distToTpPct.toFixed(2)} kaldı
               </span>
             )}
           </div>
           <div className="num mt-1.5 text-xl font-bold text-emerald-400">{fmtFrac(metrics.tp)}</div>
-          <div className="mt-1 text-[10px] text-slate-400">
+          <div className="mt-1 text-xs text-slate-400">
             İlerleme: %{metrics.progressToTpPct} tamamlandı
           </div>
         </div>
@@ -386,13 +386,13 @@ export function DealProgressBar({
             marginMode && metrics.liqTier ? metrics.liqTier.bg : ""
           )}
         >
-          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
             <span className="flex items-center gap-1 text-rose-400">
               {marginMode ? <ShieldAlert className="h-3 w-3" /> : <ShieldCheck className="h-3 w-3 text-emerald-400" />}
               LİKİDASYON (LIQ)
             </span>
             {marginMode && metrics.liqTier && (
-              <span className={cn("rounded px-1.5 py-0.5 text-[9px] font-bold", metrics.liqTier.color)}>
+              <span className={cn("rounded px-1.5 py-0.5 text-xs font-bold", metrics.liqTier.color)}>
                 {metrics.liqTier.label}
               </span>
             )}
@@ -404,7 +404,7 @@ export function DealProgressBar({
               <span className="text-slate-400">Yok (Spot)</span>
             )}
           </div>
-          <div className="mt-1 text-[10px] text-slate-400">
+          <div className="mt-1 text-xs text-slate-400">
             {marginMode && metrics.liqDistFromCurPct != null ? (
               <span className={cn("font-bold", metrics.liqTier?.color)}>
                 Şimdiki Fiyata Mesafe: {formatMovePct(metrics.liqDistFromCurPct, 1)}
@@ -425,7 +425,7 @@ export function DealProgressBar({
               ŞİMDİKİ FİYAT İLE GÜVENLİK KADEMELERİ (SO) VE LİKİDASYON İLİŞKİ HARİTASI
             </span>
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-slate-400">
+          <div className="flex items-center gap-2 text-xs text-slate-400">
             <span>Referans Fiyat:</span>
             <span className="num font-bold text-cyan-300">{fmtFrac(metrics.cur)}</span>
           </div>
@@ -436,13 +436,13 @@ export function DealProgressBar({
           {/* A. Likidasyon Seviyesi İlişkisi */}
           <div className="flex flex-col justify-between rounded-lg border border-rose-500/30 bg-rose-500/5 p-2.5">
             <div>
-              <div className="flex items-center justify-between text-[10px] font-semibold text-rose-300">
+              <div className="flex items-center justify-between text-xs font-semibold text-rose-300">
                 <span className="flex items-center gap-1">
                   <ShieldAlert className="h-3 w-3" />
                   LİKİDASYON SEVİYESİ
                 </span>
                 {marginMode && metrics.liqTier && (
-                  <span className={cn("text-[9px] font-bold", metrics.liqTier.color)}>
+                  <span className={cn("text-xs font-bold", metrics.liqTier.color)}>
                     {metrics.liqTier.label}
                   </span>
                 )}
@@ -451,7 +451,7 @@ export function DealProgressBar({
                 {marginMode && metrics.liq > 0 ? fmtFrac(metrics.liq) : "—"}
               </div>
             </div>
-            <div className="mt-2 border-t border-rose-500/20 pt-1.5 text-[11px]">
+            <div className="mt-2 border-t border-rose-500/20 pt-1.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Şimdiki Fiyata Oran:</span>
                 <span className="num font-black text-rose-400">
@@ -460,7 +460,7 @@ export function DealProgressBar({
                     : "—"}
                 </span>
               </div>
-              <div className="mt-0.5 text-[9px] text-slate-400 leading-snug">
+              <div className="mt-0.5 text-xs text-slate-400 leading-snug">
                 {marginMode
                   ? `Piyasa bu oranda ${isShort ? "yükseldiğinde" : "düştüğünde"} marjin tükenir ve tasfiye olur`
                   : "Spot modunda likidasyon yoktur"}
@@ -483,14 +483,14 @@ export function DealProgressBar({
                 )}
               >
                 <div>
-                  <div className="flex items-center justify-between text-[10px] font-semibold">
+                  <div className="flex items-center justify-between text-xs font-semibold">
                     <span className={cn("flex items-center gap-1", so.isFilled ? "text-cyan-300" : so.isNext ? "text-amber-300 font-bold" : "text-slate-400")}>
                       <Zap className="h-3 w-3" />
                       KADEME #{so.level} (SO{so.level})
                     </span>
                     <span
                       className={cn(
-                        "rounded px-1.5 py-0.2 text-[9px] font-bold",
+                        "rounded px-1.5 py-0.2 text-xs font-bold",
                         so.isFilled
                           ? "bg-cyan-500/20 text-cyan-300"
                           : so.isNext
@@ -503,7 +503,7 @@ export function DealProgressBar({
                   </div>
                   <div className="num mt-1 text-sm font-bold text-slate-100">{fmtFrac(so.price)}</div>
                 </div>
-                <div className="mt-2 border-t border-border/40 pt-1.5 text-[11px]">
+                <div className="mt-2 border-t border-border/40 pt-1.5 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Şimdiki Fiyata Oran:</span>
                     <span
@@ -521,7 +521,7 @@ export function DealProgressBar({
                         : formatMovePct(so.distPct)}
                     </span>
                   </div>
-                  <div className="mt-0.5 text-[9px] text-slate-400 leading-snug">
+                  <div className="mt-0.5 text-xs text-slate-400 leading-snug">
                     {so.isFilled
                       ? `Pozisyona dahil edildi, ortalamayı ${isShort ? "yukarı taşıdı" : "aşağı çekti"}`
                       : so.isNext
@@ -535,12 +535,12 @@ export function DealProgressBar({
             /* Eğer ladder dizisi boşsa (Örn: basitleştirilmiş özet), sıradaki SO kartı gösterilir */
             <div className="flex flex-col justify-between rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
               <div>
-                <div className="flex items-center justify-between text-[10px] font-semibold text-amber-300">
+                <div className="flex items-center justify-between text-xs font-semibold text-amber-300">
                   <span className="flex items-center gap-1">
                     <Zap className="h-3 w-3" />
                     SONRAKİ SO KADEMESİ
                   </span>
-                  <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[9px] font-bold text-amber-300">
+                  <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-xs font-bold text-amber-300">
                     Sırada
                   </span>
                 </div>
@@ -548,14 +548,14 @@ export function DealProgressBar({
                   {metrics.nextSo > 0 ? fmtFrac(metrics.nextSo) : "Tüm Kademeler Doldu"}
                 </div>
               </div>
-              <div className="mt-2 border-t border-amber-500/20 pt-1.5 text-[11px]">
+              <div className="mt-2 border-t border-amber-500/20 pt-1.5 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400">Şimdiki Fiyata Oran:</span>
                   <span className="num font-black text-amber-400">
                     {metrics.nextSoDistPct != null ? formatMovePct(metrics.nextSoDistPct) : "—"}
                   </span>
                 </div>
-                <div className="mt-0.5 text-[9px] text-slate-400 leading-snug">
+                <div className="mt-0.5 text-xs text-slate-400 leading-snug">
                   Fiyat bu oranda {isShort ? "yükseldiğinde" : "düştüğünde"} bir sonraki güvenlik emri tetiklenir
                 </div>
               </div>
@@ -580,18 +580,18 @@ export function DealProgressBar({
           </div>
 
           {/* Critical Markers across the Spectrum */}
-          <div className={cn("mt-2.5 flex items-center justify-between text-[11px]", isShort && "flex-row-reverse")}>
+          <div className={cn("mt-2.5 flex items-center justify-between text-xs", isShort && "flex-row-reverse")}>
             {/* Left: Liquidation */}
             <div className={cn("space-y-0.5", isShort ? "text-right" : "text-left")}>
               <div className={cn("flex items-center gap-1 font-semibold text-rose-400", isShort && "justify-end")}>
                 <ShieldAlert className="h-3 w-3" />
                 <span>{marginMode && metrics.liq > 0 ? "Likidasyon" : "Alt Taban"}</span>
               </div>
-              <div className="num font-mono text-[10px] text-slate-300">
+              <div className="num font-mono text-xs text-slate-300">
                 {marginMode && metrics.liq > 0 ? fmtFrac(metrics.liq) : "—"}
               </div>
               {marginMode && metrics.liqDistFromCurPct != null && (
-                <div className={cn("text-[9px] font-bold", metrics.liqTier?.color)}>
+                <div className={cn("text-xs font-bold", metrics.liqTier?.color)}>
                   {formatMovePct(metrics.liqDistFromCurPct, 1)} mesafe
                 </div>
               )}
@@ -604,9 +604,9 @@ export function DealProgressBar({
                   <AlertTriangle className="h-3 w-3" />
                   <span>Sonraki SO{nextSafetyLevel != null ? `#${nextSafetyLevel}` : ""}</span>
                 </div>
-                <div className="num font-mono text-[10px] text-slate-200">{fmtFrac(metrics.nextSo)}</div>
+                <div className="num font-mono text-xs text-slate-200">{fmtFrac(metrics.nextSo)}</div>
                 {metrics.nextSoDistPct != null && (
-                  <div className="text-[9px] text-amber-300/90 font-bold">
+                  <div className="text-xs text-amber-300/90 font-bold">
                     {formatMovePct(metrics.nextSoDistPct, 1)} tetik mesafesi
                   </div>
                 )}
@@ -619,8 +619,8 @@ export function DealProgressBar({
                 <MapPin className="h-3 w-3 text-cyan-400 animate-pulse" />
                 <span>ŞİMDİKİ FİYAT</span>
               </div>
-              <div className="num font-mono text-[11px] font-black text-cyan-100">{fmtFrac(metrics.cur)}</div>
-              <div className="text-[9px] text-slate-400">
+              <div className="num font-mono text-xs font-black text-cyan-100">{fmtFrac(metrics.cur)}</div>
+              <div className="text-xs text-slate-400">
                 AVG: {fmtFrac(metrics.avg)} ({metrics.devFromAvgPct >= 0 ? `+${metrics.devFromAvgPct.toFixed(2)}%` : `${metrics.devFromAvgPct.toFixed(2)}%`})
               </div>
             </div>
@@ -631,9 +631,9 @@ export function DealProgressBar({
                 <Flag className="h-3 w-3" />
                 <span>Hedef (TP)</span>
               </div>
-              <div className="num font-mono text-[10px] font-bold text-emerald-300">{fmtFrac(metrics.tp)}</div>
+              <div className="num font-mono text-xs font-bold text-emerald-300">{fmtFrac(metrics.tp)}</div>
               {metrics.distToTpPct != null && (
-                <div className="text-[9px] font-bold text-emerald-400">
+                <div className="text-xs font-bold text-emerald-400">
                   %{metrics.distToTpPct.toFixed(2)} kaldı
                 </div>
               )}
@@ -642,7 +642,7 @@ export function DealProgressBar({
         </div>
 
         {/* 4. Safety Order Kademe Stepper'ı & Doğal Dil Anlatısı */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-3 text-[11px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-3 text-xs">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-slate-300">
               GÜVENLİK KADEMELERİ ({safetyTriggered}/{maxSo}):
@@ -656,7 +656,7 @@ export function DealProgressBar({
                     key={idx}
                     title={`Kademe #${idx + 1} (${isFilled ? "Dolduruldu" : isNext ? "Sırada Bekliyor" : "Planlandı"})`}
                     className={cn(
-                      "flex h-4 items-center justify-center rounded px-1.5 text-[9px] font-bold transition-all",
+                      "flex h-4 items-center justify-center rounded px-1.5 text-xs font-bold transition-all",
                       isFilled
                         ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 shadow-[0_0_6px_rgba(6,182,212,0.4)]"
                         : isNext
@@ -670,14 +670,14 @@ export function DealProgressBar({
               })}
             </div>
             {isBagHolding && (
-              <span className="rounded bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-[10px] font-bold text-rose-300 animate-pulse">
+              <span className="rounded bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-xs font-bold text-rose-300 animate-pulse">
                 ⚠️ TÜM KADEMELER TÜKENDİ (BAG HOLDING)
               </span>
             )}
           </div>
 
           {/* Anlatı Teşhisi (Narrative Diagnostic) */}
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+          <div className="flex items-center gap-1.5 text-xs text-slate-400">
             <Info className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
             <span>
               {metrics.isProfitable

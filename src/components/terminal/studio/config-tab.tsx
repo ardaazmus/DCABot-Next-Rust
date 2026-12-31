@@ -89,7 +89,7 @@ function ConfigTabForm({
   return (
     <div className="grid max-w-2xl gap-4">
       {isGridBot && (
-        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-[11px] text-amber-300">
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300">
           Grid stratejisi TP/SL yaması desteklenmez — grid botlar mesh seviyeleriyle yönetilir. Bu sekmedeki kayıt motor tarafından 422 ile reddedilir.
         </div>
       )}
@@ -106,7 +106,7 @@ function ConfigTabForm({
           onChange={(e) => setTp(e.target.value)}
           className="num border-border-strong bg-surface text-slate-100"
         />
-        <p className="text-[11px] text-slate-400">Net TP: ücretler düşülerek exact rational hesaplanır (M05).</p>
+        <p className="text-xs text-slate-400">Net TP: ücretler düşülerek exact rational hesaplanır (M05).</p>
       </div>
 
       <div className="space-y-2 rounded-lg border border-border bg-surface p-3">
@@ -129,12 +129,12 @@ function ConfigTabForm({
               aria-label="Stop-loss yüzdesi"
             />
             {m20Conflict ? (
-              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-300">
+              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-300">
                 ⚠ M20 CONFLICT RISK: SL ({slNum}%) deviation&apos;dan ({deviationPct}%) sıkı. Motor kaydı M20 çakışmasıyla
                 reddedebilir — SL&apos;i deviation üzerine çekin.
               </div>
             ) : (
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-slate-400">
                 SL deviation&apos;dan geniş olmalı (mevcut deviation: {deviationPct !== null ? `${deviationPct}%` : "bilinmiyor"}).
               </p>
             )}
@@ -148,12 +148,12 @@ function ConfigTabForm({
             <Label htmlFor="cfg-trail" className="text-xs text-slate-300">
               Trailing TP (M10)
             </Label>
-            <p className="text-[11px] text-slate-400">ARMED tetikleme + geri çekilme sapması bot konfigürasyonundan gelir</p>
+            <p className="text-xs text-slate-400">ARMED tetikleme + geri çekilme sapması bot konfigürasyonundan gelir</p>
           </div>
           <Switch id="cfg-trail" checked={trailing} onCheckedChange={setTrailing} />
         </div>
         {trailing && (
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-slate-400">
             Tetik/geri çekilme yüzdeleri canlı yamalamaz — bot oluşturulurken wizard&apos;da girilen değerlerle çalışır
             {(() => {
               const cfg = bot.config ?? configHint;

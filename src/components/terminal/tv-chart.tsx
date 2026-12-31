@@ -467,7 +467,7 @@ export function TvChart({
       style={{ height, backgroundColor: `${PANEL_BG}66` }}
     >
       <div className="flex h-[34px] shrink-0 items-center gap-1 overflow-x-auto border-b border-border/60 px-1.5" role="group" aria-label={`${symbol} piyasa grafiği periyodu`}>
-        <span className="mr-1 shrink-0 px-1 text-[9px] font-bold uppercase tracking-wide text-slate-500">Grafik</span>
+        <span className="mr-1 shrink-0 px-1 text-xs font-bold uppercase tracking-wide text-slate-500">Grafik</span>
         {CHART_INTERVALS.map((value) => (
           <button
             key={value}
@@ -477,7 +477,7 @@ export function TvChart({
             title={CHART_INTERVAL_NAMES[value]}
             onClick={() => setChartIntervalOverride(value)}
             className={cn(
-              "h-7 shrink-0 rounded px-1.5 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400",
+              "h-7 shrink-0 rounded px-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400",
               chartInterval === value
                 ? "bg-cyan-500/20 text-cyan-200"
                 : "text-slate-400 hover:bg-surface-2 hover:text-slate-100",
@@ -487,7 +487,7 @@ export function TvChart({
           </button>
         ))}
         {isBacktestMarketView && (
-          <span className="ml-auto shrink-0 px-1 text-[9px] text-amber-300" role="status" title={`Backtest çizimleri yalnız ${interval} periyodunda geçerlidir`}>
+          <span className="ml-auto shrink-0 px-1 text-xs text-amber-300" role="status" title={`Backtest çizimleri yalnız ${interval} periyodunda geçerlidir`}>
             Piyasa verisi
           </span>
         )}
@@ -502,7 +502,7 @@ export function TvChart({
       </span>
 
       {!compact && shownStatus !== "error" && (
-        <div className="pointer-events-none absolute left-2 top-[42px] z-10 flex items-center gap-1.5 rounded-md border border-border/60 bg-[#0b0f17]/80 px-2 py-1 text-[10px] font-medium text-muted-foreground backdrop-blur-sm">
+        <div className="pointer-events-none absolute left-2 top-[42px] z-10 flex items-center gap-1.5 rounded-md border border-border/60 bg-[#0b0f17]/80 px-2 py-1 text-xs font-medium text-muted-foreground backdrop-blur-sm">
           <span className="font-semibold text-slate-200">{symbol}</span>
           <span aria-hidden>·</span>
           <span>{chartInterval}</span>
@@ -521,7 +521,7 @@ export function TvChart({
           {levelCount > 0 && (
             <Badge
               variant="outline"
-              className="ml-1 border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0 text-[9px] text-cyan-300"
+              className="ml-1 border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0 text-xs text-cyan-300"
             >
               {levelCount} seviye
             </Badge>
@@ -529,7 +529,7 @@ export function TvChart({
           {plotLegend.length > 0 && (
             <Badge
               variant="outline"
-              className="ml-1 border-violet-500/40 bg-violet-500/10 px-1.5 py-0 text-[9px] text-violet-300"
+              className="ml-1 border-violet-500/40 bg-violet-500/10 px-1.5 py-0 text-xs text-violet-300"
             >
               {plotLegend.length} plot
             </Badge>
@@ -537,7 +537,7 @@ export function TvChart({
           {(markers ?? []).length > 0 && (
             <Badge
               variant="outline"
-              className="ml-1 border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0 text-[9px] text-emerald-300"
+              className="ml-1 border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0 text-xs text-emerald-300"
             >
               {(markers ?? []).length} fill
             </Badge>
@@ -550,7 +550,7 @@ export function TvChart({
           {plotLegend.map((p) => (
             <span
               key={p.key}
-              className="rounded bg-[#0b0f17]/80 px-1.5 py-0.5 font-mono text-[9px] text-slate-300 backdrop-blur-sm"
+              className="rounded bg-[#0b0f17]/80 px-1.5 py-0.5 font-mono text-xs text-slate-300 backdrop-blur-sm"
             >
               <span
                 className="mr-1 inline-block h-1.5 w-3 rounded-sm align-middle"
@@ -577,7 +577,7 @@ export function TvChart({
         <div className="absolute inset-x-0 bottom-0 top-[34px] z-20 flex flex-col items-center justify-center gap-2 bg-[#0b0f17]/80 text-center">
           <p className={cn("text-xs font-semibold text-rose-400")}>Grafik verisi alınamadı</p>
           {shownError && (
-            <p className="max-w-[85%] truncate text-[10px] text-muted-foreground" title={shownError}>
+            <p className="max-w-[85%] truncate text-xs text-muted-foreground" title={shownError}>
               {shownError}
             </p>
           )}
@@ -585,7 +585,7 @@ export function TvChart({
             <Button
               variant="outline"
               size="sm"
-              className="h-7 text-[11px]"
+              className="h-7 text-xs"
               onClick={() => {
                 setStatus("loading");
                 setRetryTick((t) => t + 1);

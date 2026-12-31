@@ -4,9 +4,26 @@ import { Loader2, ShieldCheck, ShieldAlert, type LucideIcon } from "lucide-react
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { kindLabel } from "@/lib/format";
+import { kindLabel, pnlSign } from "@/lib/format";
+import { botStatusLabel } from "@/lib/bot-status";
 
 /* ---------------- palette tokens ---------------- */
+
+/**
+ * Kâr/zarar metninin rengi: kâr yeşil, zarar kırmızı, tam sıfır ve bilinmeyen
+ * nötr. UIX inceleme 2026-12-08 (F1.6): 18 yerde `>= 0 ? yeşil : kırmızı`
+ * yazılıyordu — sıfır ve bilinmeyen değer kâr gibi yeşil basılıyordu.
+ */
+export function pnlTextClass(value: string | number | null | undefined): string {
+  switch (pnlSign(value)) {
+    case "pos":
+      return "text-emerald-400";
+    case "neg":
+      return "text-rose-400";
+    default:
+      return "text-slate-400";
+  }
+}
 
 export const ACCENT = {
   emerald: "#10B981",
@@ -78,7 +95,7 @@ export function KindBadge({ kind, className }: { kind: string; className?: strin
             ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
             : "border-slate-500/40 bg-slate-500/10 text-slate-300";
   return (
-    <Badge variant="outline" className={cn("text-[10px] font-semibold tracking-wide", cls, className)}>
+    <Badge variant="outline" className={cn("text-xs font-semibold tracking-wide", cls, className)}>
       {kindLabel(kind).toUpperCase()}
     </Badge>
   );
@@ -93,16 +110,19 @@ export function StatusPill({ status, className }: { status: string; className?: 
         : status === "FROZEN"
           ? "border-sky-500/40 bg-sky-500/10 text-sky-300"
           : "border-slate-600/50 bg-slate-600/10 text-slate-400";
+  const label = botStatusLabel(status);
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide",
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide",
         cls,
         className,
       )}
+      // Ham motor kodu ipucunda kalsın (günlük eşlemesi yapanlar için).
+      title={label === status ? undefined : status}
     >
       <StatusDot status={status} />
-      {status}
+      {label}
     </span>
   );
 }
@@ -111,7 +131,7 @@ export function VenueChip({ venue, className }: { venue: string; className?: str
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded border border-border-strong bg-surface px-1.5 py-0.5 text-[10px] font-mono font-semibold text-slate-300",
+        "inline-flex items-center rounded border border-border-strong bg-surface px-1.5 py-0.5 text-xs font-mono font-semibold text-slate-300",
         className,
       )}
     >
@@ -144,7 +164,7 @@ export function ModeBadge({ mode, executionEnvironment, className }: { mode: str
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-bold tracking-wider",
+        "inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-bold tracking-wider",
         live && !sandbox
           ? "border-rose-500/60 bg-rose-500/20 text-rose-300 shadow-sm shadow-rose-950/40"
           : sandbox
@@ -163,7 +183,7 @@ export function SideTag({ side, className }: { side: string; className?: string 
   return (
     <span
       className={cn(
-        "inline-flex rounded px-1.5 py-0.5 text-[10px] font-bold",
+        "inline-flex rounded px-1.5 py-0.5 text-xs font-bold",
         buy ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400",
         className,
       )}
@@ -188,7 +208,7 @@ export function RoleChip({ role, className }: { role: string; className?: string
   return (
     <span
       className={cn(
-        "inline-flex rounded border bg-transparent px-1.5 py-0.5 text-[10px] font-semibold tracking-wide",
+        "inline-flex rounded border bg-transparent px-1.5 py-0.5 text-xs font-semibold tracking-wide",
         ROLE_COLORS[role] ?? "border-slate-500/40 text-slate-300",
         className,
       )}
@@ -224,7 +244,7 @@ export function FillModelTag({ model, className }: { model: string; className?: 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className={cn("cursor-help rounded border px-1.5 py-0.5 text-[10px] font-semibold", cls, className)}>
+        <span className={cn("cursor-help rounded border px-1.5 py-0.5 text-xs font-semibold", cls, className)}>
           {info.label}
         </span>
       </TooltipTrigger>
@@ -254,7 +274,7 @@ export function Metric({
 }) {
   return (
     <div className={cn("min-w-0", className)}>
-      <div className="truncate text-[11px] uppercase tracking-wider text-slate-400">{label}</div>
+      <div className="truncate text-xs uppercase tracking-wider text-slate-400">{label}</div>
       <div className={cn("mt-1 truncate text-lg font-semibold", mono && "num", accentText(tone))}>{value}</div>
       {sub !== undefined && <div className="mt-0.5 truncate text-xs text-slate-500">{sub}</div>}
     </div>
@@ -279,11 +299,13 @@ export function Panel({
 }) {
   return (
     <section
-      className={cn("rounded-xl border border-border bg-[#151a24]", className)}
+      className={cn("min-w-0 rounded-xl border border-border bg-[#151a24]", className)}
       aria-label={typeof title === "string" ? title : undefined}
     >
-      <header className="flex min-h-11 items-center justify-between gap-2 border-b border-border px-4 py-2">
-        <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+      {/* UIX inceleme 2026-12-08 (F1.4): başlık sağdaki düğmelerle aynı satıra
+          sığmıyorsa (dar ekran + filtre rozeti) taşmadan alta sarılır. */}
+      <header className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
+        <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-200 [&>svg]:shrink-0">
           {icon}
           {title}
         </div>
@@ -320,7 +342,7 @@ export function PassChip({ ok, label, className }: { ok: boolean; label: string;
   return ok ? (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400",
+        "inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-400",
         className,
       )}
     >
@@ -330,7 +352,7 @@ export function PassChip({ ok, label, className }: { ok: boolean; label: string;
   ) : (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-400",
+        "inline-flex items-center gap-1 rounded border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-400",
         className,
       )}
     >

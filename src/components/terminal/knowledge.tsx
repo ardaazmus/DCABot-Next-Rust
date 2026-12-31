@@ -4,7 +4,7 @@
  *
  * v3: fuse.js bulanık arama + kategori sekmeleri + AI-asistan bağlantısı,
  * kaynak faq.json. Bizde fuse.js bağımlılığı YOK — yerine Türkçe-duyarsız
- * jeton-tabanlı arama (trLower fold); bağımlılık eklenmedi.
+ * jeton-tabanlı arama (foldSearch katlaması); bağımlılık eklenmedi.
  * Sözlük de aynı görünüme alındı (Ayarlar'daki tarayıcı durur; burası
  * toplu başvuru noktası). AI bağlantısı Lab'deki YZ paneline gider
  * (onOpenAi → Backtest Lab), ayrı asistan penceresi yok.
@@ -20,30 +20,16 @@ import { BookOpen, ChevronDown, FileText, Map, Search, ShieldAlert, ShieldCheck,
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+// Türkçe-duyarsız katlama (I/ı/İ/i → i, ş→s …): saf `toLocaleLowerCase("tr")`
+// KULLANILMAZ — "FUNDING"→"fundıng" yapıp verideki "funding" ile eşleşmeyi
+// bozar (I→ı). Tek uygulama src/lib/search.ts'te (Filo araması da oradan).
+import { foldSearch } from "@/lib/search";
 import type { FaqEntry, GlossaryEntry } from "@/lib/engine-types";
 import faqJson from "@/data/faq.json";
 import glossaryJson from "@/data/glossary.json";
 
 const FAQ = faqJson as FaqEntry[];
 const GLOSSARY = glossaryJson as GlossaryEntry[];
-
-/**
- * Türkçe-duyarsız katlama: I/ı/İ/i → i, ş→s, ğ→g, ü→u, ö→o, ç→c.
- * Not: saf `toLocaleLowerCase("tr")` KULLANILMAZ — "FUNDING"→"fundıng"
- * yapıp verideki "funding" ile eşleşmeyi bozar (I→ı). Her iki taraf da
- * aynı fold'dan geçtiği için ASCII + Türkçe sorgular birlikte çalışır.
- */
-export function trLower(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/i̇/g, "i")
-    .replace(/ı/g, "i")
-    .replace(/ş/g, "s")
-    .replace(/ğ/g, "g")
-    .replace(/ü/g, "u")
-    .replace(/ö/g, "o")
-    .replace(/ç/g, "c");
-}
 
 /** Jetonların TÜMÜ metinde geçmeli (AND); skor = toplam geçiş sayısı. */
 function scoreHaystack(haystack: string, tokens: string[]): number {
@@ -140,15 +126,15 @@ function ContractTab() {
           <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden />
           Dürüstlük Paneli
         </h2>
-        <p className="mt-1 text-[11px] text-slate-400">Bu terminalde ne GERÇEK, ne SİMÜLE, ne YOK — bölüm koşmadan etiketlenmez.</p>
+        <p className="mt-1 text-xs text-slate-400">Bu terminalde ne GERÇEK, ne SİMÜLE, ne YOK — bölüm koşmadan etiketlenmez.</p>
         <ul className="mt-2.5 grid gap-1.5 md:grid-cols-2">
           {HONESTY.map((h) => (
             <li key={h.label} className="flex items-start justify-between gap-2.5 rounded-lg border border-border bg-surface p-2.5">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-slate-200">{h.label}</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">{h.detail}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-400">{h.detail}</p>
               </div>
-              <span className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${STATE_STYLE[h.state]}`}>{h.state}</span>
+              <span className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-xs font-bold ${STATE_STYLE[h.state]}`}>{h.state}</span>
             </li>
           ))}
         </ul>
@@ -162,10 +148,10 @@ function ContractTab() {
           {MATH_CONTRACT.map((m) => (
             <div key={m.id} className="rounded-xl border border-border bg-surface p-3">
               <p className="flex items-center gap-1.5 text-xs font-bold text-slate-100">
-                <span className="rounded bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">{m.id}</span>
+                <span className="rounded bg-cyan-500/10 px-1.5 py-0.5 font-mono text-xs text-cyan-300">{m.id}</span>
                 {m.title}
               </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-400">{m.one}</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-400">{m.one}</p>
             </div>
           ))}
         </div>
@@ -177,31 +163,31 @@ function ContractTab() {
         </h2>
         <ul className="mt-2.5 space-y-1.5">
           {ROADMAP_DONE.map((d) => (
-            <li key={d} className="flex items-start gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.04] px-2.5 py-2 text-[11px] text-slate-300">
+            <li key={d} className="flex items-start gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.04] px-2.5 py-2 text-xs text-slate-300">
               <span className="font-mono font-bold text-emerald-400">✓</span>{d}
             </li>
           ))}
           {ROADMAP_TODO.map((t) => (
-            <li key={t.id} className="flex items-start gap-2 rounded-lg border border-border bg-surface px-2.5 py-2 text-[11px]">
+            <li key={t.id} className="flex items-start gap-2 rounded-lg border border-border bg-surface px-2.5 py-2 text-xs">
               <span className="shrink-0 font-mono font-bold text-slate-500">{t.id}</span>
               <span className="text-slate-300">{t.title} <span className="text-slate-500">— {t.note}</span></span>
             </li>
           ))}
         </ul>
-        <p className="mt-1.5 text-[11px] text-slate-400">Taşınmayacaklar (Telegram, toz süpürme, mainnet emir UI, login, v6Shield telemetri) plana dahil değildir.</p>
+        <p className="mt-1.5 text-xs text-slate-400">Taşınmayacaklar (Telegram, toz süpürme, mainnet emir UI, login, v6Shield telemetri) plana dahil değildir.</p>
       </section>
       <section aria-label="8 Fail-Closed Gate">
         <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
           <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden />
           8 Fail-Closed Gate
         </h2>
-        <p className="mt-1 text-[11px] text-slate-400">
+        <p className="mt-1 text-xs text-slate-400">
           Fail-closed ilkesi: bir gate doğrulayamazsa emir ÜRETİLMEZ. Tüm finansal hesaplamalar 4096-bit rasyonel aritmetikte yürür; float yalnızca ekran gösteriminde kullanılır.
         </p>
         <ul className="mt-2.5 space-y-1.5">
           {GATES_INFO.map(([g, desc]) => (
             <li key={g} className="flex items-start gap-2.5 rounded-lg border border-border bg-surface p-2.5 text-xs">
-              <span className="shrink-0 rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-400">
+              <span className="shrink-0 rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-xs font-bold text-emerald-400">
                 {g}
               </span>
               <span className="leading-relaxed text-slate-300">{desc}</span>
@@ -218,20 +204,20 @@ function ContractTab() {
         <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
           <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
             <div className="text-xs font-bold text-amber-400">1 · Uyarı &amp; Geçersiz Kılınabilir Korumalar</div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
               M20 SL-Merdiven, Grid Komisyon Kırıcı (g_min), Seans Koruması, Açılış Salvo Tamponu, Gap Konsolidasyonu,
               Makro Kara Pencere, Rejim Filtresi, Çoklu Güvenlik Emri, Günlük DD Kesici, Dolum Modeli.
             </p>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-amber-300/90">
+            <p className="mt-1.5 text-xs leading-relaxed text-amber-300/90">
               Patron kullanıcıdır: motor emri engellemez; ne işe yaradığını ve üstlenilen riski yazar. Kullanıcı &quot;riski anladım&quot; onayı ile geçersiz kılabilir.
             </p>
           </div>
           <div className="rounded-lg border border-rose-500/30 bg-rose-500/5 p-3">
             <div className="text-xs font-bold text-rose-400">2 · Fiziksel &amp; Güvenlik Değişmezleri</div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
               Zero-Withdrawal Hard Gate (çekim izni olan API anahtarı HTTP 422 ile reddedilir) ve Gate 6 — Olmayan Parayı Harcamama (bakiye yetersizse emir SKIP/WAIT).
             </p>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-rose-300/90">
+            <p className="mt-1.5 text-xs leading-relaxed text-rose-300/90">
               Borsa fizik kuralları ve cüzdan güvenliği gereği asla esnetilemez; hiçbir kullanıcı onayı bu ikisini aşamaz.
             </p>
           </div>
@@ -243,13 +229,13 @@ function ContractTab() {
           <Webhook className="h-4 w-4 text-cyan-400" aria-hidden />
           TradingView Webhook Sözleşmesi
         </h2>
-        <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+        <p className="mt-1 text-xs leading-relaxed text-slate-400">
           TradingView alarmını (webhook sekmesi) aşağıdaki uca yönlendirin — sinyal, botun Studio → Ayarlar sekmesindeki gizli anahtarıyla eşleşirse kuyruğa girer.
         </p>
-        <div className="mt-2.5 rounded-lg border border-border-strong bg-surface p-2.5 font-mono text-[11px] text-cyan-300">
+        <div className="mt-2.5 rounded-lg border border-border-strong bg-surface p-2.5 font-mono text-xs text-cyan-300">
           POST /api/webhooks/tradingview
         </div>
-        <pre className="mt-2 overflow-x-auto rounded-lg border border-border bg-surface p-2.5 font-mono text-[10px] leading-relaxed text-slate-300">
+        <pre className="mt-2 overflow-x-auto rounded-lg border border-border bg-surface p-2.5 font-mono text-xs leading-relaxed text-slate-300">
 {`{
   "secret": "tvw_<bot-gizli-anahtarı>",
   "botId": "<bot-id>",
@@ -258,10 +244,10 @@ function ContractTab() {
   "timestamp": 1776672000000
 }`}
         </pre>
-        <ul className="mt-2.5 space-y-1.5 text-[11px] leading-relaxed text-slate-400">
-          <li><span className="font-semibold text-slate-200">Secret:</span> <code className="font-mono text-[10px] text-amber-300">tvw_</code> önekli, bot başına üretilir.</li>
+        <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-slate-400">
+          <li><span className="font-semibold text-slate-200">Secret:</span> <code className="font-mono text-xs text-amber-300">tvw_</code> önekli, bot başına üretilir.</li>
           <li><span className="font-semibold text-slate-200">Replay koruması:</span> timestamp sn veya ms kabul edilir; ±60 sn dışı EXPIRED_ALERT ile reddedilir.</li>
-          <li><span className="font-semibold text-slate-200">Pair kapısı:</span> <code className="font-mono text-[10px]">pair</code> bot sembolüyle uyuşmazsa PAIR_MISMATCH uyarısı.</li>
+          <li><span className="font-semibold text-slate-200">Pair kapısı:</span> <code className="font-mono text-xs">pair</code> bot sembolüyle uyuşmazsa PAIR_MISMATCH uyarısı.</li>
           <li><span className="font-semibold text-slate-200">Fail-closed:</span> açık deal varken çifte deal asla açılmaz; bot RUNNING değilse veya FREEZE devredeyse sinyal işlenmez.</li>
         </ul>
       </section>
@@ -269,13 +255,13 @@ function ContractTab() {
       <section aria-label="Belgeler">
         <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
           <BookOpen className="h-4 w-4 text-slate-400" aria-hidden />
-          Belgeler <span className="font-mono text-[10px] font-normal text-slate-400">docs/</span>
+          Belgeler <span className="font-mono text-xs font-normal text-slate-400">docs/</span>
         </h2>
         <ul className="mt-2.5 grid gap-1.5 md:grid-cols-2">
           {DOCS.map((d) => (
             <li key={d.file} className="rounded-lg border border-border bg-surface px-2.5 py-2">
-              <p className="font-mono text-[11px] text-slate-200">{d.file}</p>
-              <p className="mt-0.5 text-[11px] text-slate-400">{d.one}</p>
+              <p className="font-mono text-xs text-slate-200">{d.file}</p>
+              <p className="mt-0.5 text-xs text-slate-400">{d.one}</p>
             </li>
           ))}
         </ul>
@@ -293,9 +279,9 @@ export function KnowledgeView({ onOpenAi }: { onOpenAi: () => void }) {
   const categories = useMemo(() => ["Tümü", ...Array.from(new Set(FAQ.map((f) => f.category)))], []);
 
   const faqRows = useMemo(() => {
-    const tokens = trLower(query.trim()).split(/\s+/).filter((t) => t.length >= 2);
+    const tokens = foldSearch(query.trim()).split(/\s+/).filter((t) => t.length >= 2);
     const scored = FAQ.map((f) => {
-      const hay = trLower([f.question, f.answer, f.category, ...(f.keywords ?? [])].join("\n"));
+      const hay = foldSearch([f.question, f.answer, f.category, ...(f.keywords ?? [])].join("\n"));
       const s = tokens.length === 0 ? 0 : scoreHaystack(hay, tokens);
       return { f, s };
     }).filter((r) => r.s >= 0);
@@ -305,9 +291,9 @@ export function KnowledgeView({ onOpenAi }: { onOpenAi: () => void }) {
   }, [query, category]);
 
   const glossRows = useMemo(() => {
-    const tokens = trLower(query.trim()).split(/\s+/).filter((t) => t.length >= 2);
+    const tokens = foldSearch(query.trim()).split(/\s+/).filter((t) => t.length >= 2);
     const scored = GLOSSARY.map((g) => {
-      const hay = trLower([g.code, g.title, g.plainCause, g.botAction, g.exchange].join("\n"));
+      const hay = foldSearch([g.code, g.title, g.plainCause, g.botAction, g.exchange].join("\n"));
       const s = tokens.length === 0 ? 0 : scoreHaystack(hay, tokens);
       return { g, s };
     }).filter((r) => r.s >= 0);
@@ -343,7 +329,7 @@ export function KnowledgeView({ onOpenAi }: { onOpenAi: () => void }) {
               onClick={() => { setTab(o.v); setOpenId(null); }}
               aria-pressed={tab === o.v}
               className={cn(
-                "min-h-10 flex-1 rounded-lg border px-2 py-2 text-[11px] font-bold",
+                "min-h-10 flex-1 rounded-lg border px-2 py-2 text-xs font-bold",
                 tab === o.v ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300" : "border-border text-slate-500 hover:border-border-strong",
               )}
             >
@@ -408,7 +394,7 @@ export function KnowledgeView({ onOpenAi }: { onOpenAi: () => void }) {
                 >
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-slate-100">{f.question}</span>
-                    <span className="mt-1 inline-block rounded border border-border-strong px-1.5 font-mono text-[10px] text-slate-400">{f.category}</span>
+                    <span className="mt-1 inline-block rounded border border-border-strong px-1.5 font-mono text-xs text-slate-400">{f.category}</span>
                   </span>
                   <ChevronDown className={cn("h-4 w-4 shrink-0 text-slate-400 transition-transform", open && "rotate-180")} aria-hidden />
                 </button>
@@ -418,7 +404,7 @@ export function KnowledgeView({ onOpenAi }: { onOpenAi: () => void }) {
                     {(f.keywords?.length ?? 0) > 0 && (
                       <div className="mt-2.5 flex flex-wrap gap-1">
                         {(f.keywords ?? []).slice(0, 6).map((k) => (
-                          <span key={k} className="rounded bg-[#1a2233] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">#{k}</span>
+                          <span key={k} className="rounded bg-[#1a2233] px-1.5 py-0.5 font-mono text-xs text-slate-400">#{k}</span>
                         ))}
                       </div>
                     )}
@@ -435,12 +421,12 @@ export function KnowledgeView({ onOpenAi }: { onOpenAi: () => void }) {
             return (
               <li key={g.code} className="rounded-lg border border-border bg-surface">
                 <button onClick={() => setOpenId(open ? null : g.code)} aria-expanded={open} className="flex w-full items-center gap-2 px-2.5 py-2 text-left">
-                  <span className="num shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">{g.code}</span>
-                  <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-slate-200">{g.title}</span>
-                  <span className="shrink-0 text-[9px] font-bold tracking-wider text-slate-400">{g.exchange} · {g.severity}</span>
+                  <span className="num shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-xs font-bold text-amber-300">{g.code}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-200">{g.title}</span>
+                  <span className="shrink-0 text-xs font-bold tracking-wider text-slate-400">{g.exchange} · {g.severity}</span>
                 </button>
                 {open && (
-                  <div className="space-y-1.5 px-2.5 pb-2.5 text-[11px] leading-relaxed">
+                  <div className="space-y-1.5 px-2.5 pb-2.5 text-xs leading-relaxed">
                     <p className="text-slate-300"><span className="font-bold text-slate-400">Neden: </span>{g.plainCause}</p>
                     <p className="text-slate-400"><span className="font-bold text-slate-500">Bot eylemi: </span>{g.botAction}</p>
                     {(g.operatorSteps?.length ?? 0) > 0 && (
@@ -456,7 +442,7 @@ export function KnowledgeView({ onOpenAi }: { onOpenAi: () => void }) {
         </ul>
       )}
 
-      <p className="text-center text-[11px] text-slate-400">
+      <p className="text-center text-xs text-slate-400">
         {FAQ.length} SSS + {GLOSSARY.length} sözlük kaydı · Türkçe-duyarsız arama (fuse.js yok) · kaynak: data/faq.json + data/glossary.json
       </p>
     </div>

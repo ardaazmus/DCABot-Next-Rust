@@ -7,6 +7,7 @@ import {
   DollarSign,
   Filter,
   History,
+  Lightbulb,
   RotateCcw,
   Search,
   TrendingDown,
@@ -14,9 +15,10 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { EmptyState, KindBadge, ModeBadge, Panel, Spinner, VenueChip } from "@/components/terminal/bits";
+import { EmptyState, KindBadge, ModeBadge, Panel, Spinner, VenueChip, pnlTextClass } from "@/components/terminal/bits";
 import { apiDeals, type ClosedDeal, type DealsResponse } from "@/hooks/use-engine";
 import { fmtFrac, fmtTimeShort, fmtUsd, fmtUsdSigned } from "@/lib/format";
+import { explainPnl } from "@/lib/pnl-explain";
 import { cn } from "@/lib/utils";
 
 interface ClosedDealsProps {
@@ -26,6 +28,8 @@ interface ClosedDealsProps {
 }
 
 type QuickDateFilter = "all" | "today" | "yesterday" | "7d" | "30d" | "custom";
+/** Sonuç filtresi (F1.7): "zararlı işlemleri göster" eylemi bunu açar. */
+type OutcomeFilter = "all" | "wins" | "losses";
 
 const EXIT_REASON_LABEL: Record<ClosedDeal["reason"], string> = {
   TP: "KÂR AL (TP)",
@@ -33,7 +37,7 @@ const EXIT_REASON_LABEL: Record<ClosedDeal["reason"], string> = {
   LIQUIDATION: "LİKİDASYON",
   MANUAL: "ELLE KAPATMA",
   TRAIL: "TRAILING ÇIKIŞ",
-  CLOSE: "KAPANIŞ (NEDEN BELİRSİZ)",
+  CLOSE: "KAPANIŞ (NEDEN KAYDEDİLMEDİ)",
 };
 
 function getTodayStr(): string {
@@ -51,6 +55,7 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
   const [quickFilter, setQuickFilter] = useState<QuickDateFilter>("all");
   const [customDate, setCustomDate] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>("all");
   const [data, setData] = useState<DealsResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -102,8 +107,16 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
     };
   }, [activeParams, searchQuery]);
 
-  const deals = data?.deals ?? [];
+  const deals = useMemo(() => data?.deals ?? [], [data]);
   const summary = data?.summary;
+
+  // UIX inceleme 2026-12-08 (F1.7): "neden" satırı ve sonuç filtresi. Filtre yalnız
+  // yüklenen satırları süzer; özet (Net Kâr, PF, kazanma oranı) tüm işlemlere aittir.
+  const visibleDeals = useMemo(
+    () => (outcomeFilter === "all" ? deals : deals.filter((deal) => (outcomeFilter === "wins" ? deal.netPnl > 0 : deal.netPnl <= 0))),
+    [deals, outcomeFilter],
+  );
+  const explanation = useMemo(() => (outcomeFilter === "all" ? explainPnl(summary) : null), [summary, outcomeFilter]);
 
   const handleSelectQuick = (filter: QuickDateFilter) => {
     onClearDate();
@@ -118,10 +131,11 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
     setQuickFilter("all");
     setCustomDate("");
     setSearchQuery("");
+    setOutcomeFilter("all");
   };
 
   const hasActiveFilters =
-    quickFilter !== "all" || !!selectedDate || !!customDate || searchQuery.trim().length > 0;
+    quickFilter !== "all" || !!selectedDate || !!customDate || searchQuery.trim().length > 0 || outcomeFilter !== "all";
 
   return (
     <Panel
@@ -138,7 +152,7 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
       <div className="mb-4 space-y-2.5 border-b border-border/60 pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* Quick Date Pills */}
-          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border p-0.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border p-0.5 text-xs">
             <button
               type="button"
               onClick={() => handleSelectQuick("all")}
@@ -276,7 +290,7 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
                           : "Tüm kapanan işlemler"}
             </span>
             {searchQuery && (
-              <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] text-cyan-300">
+              <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-xs text-cyan-300">
                 Arama: &quot;{searchQuery}&quot;
               </span>
             )}
@@ -288,7 +302,7 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
               <span
                 className={cn(
                   "font-bold",
-                  (summary?.totalNetPnl ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400"
+                  pnlTextClass(summary?.totalNetPnl)
                 )}
               >
                 {fmtUsdSigned(summary?.totalNetPnl ?? 0)}
@@ -318,7 +332,7 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
                 <span
                   className={cn(
                     "font-semibold",
-                    summary.avgDealProfit >= 0 ? "text-emerald-400" : "text-rose-400"
+                    pnlTextClass(summary.avgDealProfit)
                   )}
                   title="Ortalama İşlem Net Kârı"
                 >
@@ -339,6 +353,51 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
             </span>
           </div>
         </div>
+
+        {/* UIX inceleme 2026-12-08 (F1.7): "neden" satırı. Özet "kazanma %90" yanında
+            "net −$2,630" gösterdiğinde çelişki kendi kendini açıklamıyordu. Açıklama
+            yalnız özetin sayılarıyla kurulur; çelişki yoksa satır hiç görünmez. */}
+        {explanation && (
+          <div
+            role="note"
+            aria-label="Özetin açıklaması"
+            className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-cyan-500/25 bg-cyan-500/5 px-3 py-2 text-xs"
+          >
+            <Lightbulb className="h-3.5 w-3.5 shrink-0 text-cyan-300" aria-hidden />
+            <span className="min-w-0 flex-1 text-slate-300">
+              <span className="font-semibold text-slate-100">Neden? </span>
+              {explanation.text}
+            </span>
+            {explanation.showLosses && (
+              <button
+                type="button"
+                onClick={() => setOutcomeFilter("losses")}
+                className="min-h-11 rounded-md border border-cyan-500/40 px-2.5 py-1 font-semibold text-cyan-300 transition-colors hover:bg-cyan-500/15 md:min-h-8"
+              >
+                Zararlı işlemleri göster
+              </button>
+            )}
+          </div>
+        )}
+        {outcomeFilter !== "all" && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 rounded bg-cyan-500/15 px-2 py-1 font-semibold text-cyan-300">
+              {outcomeFilter === "losses" ? "Yalnız zararlı işlemler" : "Yalnız kârlı işlemler"}
+              <button
+                type="button"
+                onClick={() => setOutcomeFilter("all")}
+                className="rounded p-0.5 hover:bg-cyan-500/30 hover:text-white"
+                aria-label="Sonuç filtresini kaldır"
+                title="Sonuç filtresini kaldır"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+            <span className="text-slate-400">
+              Tabloda {visibleDeals.length} işlem gösteriliyor; özet satırı tüm işlemlere aittir.
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Deals Table */}
@@ -346,17 +405,23 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
         <div className="flex h-48 items-center justify-center">
           <Spinner />
         </div>
-      ) : deals.length === 0 ? (
+      ) : visibleDeals.length === 0 ? (
         <EmptyState
           icon={History}
           title="Filtreye uygun kapanan işlem bulunamadı"
-          hint="Seçilen tarih aralığında veya arama kriterinde kapanan deal kaydı yok. Filtreyi değiştirebilir veya sıfırlayabilirsiniz."
+          hint={
+            outcomeFilter === "losses"
+              ? "Yüklenen işlemler arasında zararlı kapanış yok."
+              : outcomeFilter === "wins"
+                ? "Yüklenen işlemler arasında kârlı kapanış yok."
+                : "Seçilen tarih aralığında veya arama kriterinde kapanan deal kaydı yok. Filtreyi değiştirebilir veya sıfırlayabilirsiniz."
+          }
         />
       ) : (
         <div className="thin-scroll max-h-96 overflow-y-auto pr-1">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-border/60 text-[10px] uppercase tracking-wider text-slate-500">
+              <tr className="border-b border-border/60 text-xs uppercase tracking-wider text-slate-500">
                 <th className="pb-2 font-medium">Kapanış Zamanı</th>
                 <th className="pb-2 font-medium">Bot & Parite</th>
                 <th className="pb-2 font-medium">Çıkış Tipi</th>
@@ -365,7 +430,7 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
               </tr>
             </thead>
             <tbody className="divide-y divide-border/40">
-              {deals.map((deal) => {
+              {visibleDeals.map((deal) => {
                 const isWin = deal.netPnl > 0;
                 const isBreakEven = deal.netPnl === 0;
                 const isRiskExit = deal.reason === "SL" || deal.reason === "LIQUIDATION";
@@ -374,7 +439,7 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
                     {/* Timestamp */}
                     <td className="py-2.5 pr-3">
                       <div className="num font-medium text-slate-200">{deal.time}</div>
-                      <div className="text-[10px] text-slate-500">{deal.date}</div>
+                      <div className="text-xs text-slate-500">{deal.date}</div>
                     </td>
 
                     {/* Bot Name & Symbol */}
@@ -384,7 +449,7 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
                         <VenueChip venue={deal.venue} />
                         <KindBadge kind={deal.kind} />
                       </div>
-                      <div className="num mt-0.5 text-[11px] text-slate-400">
+                      <div className="num mt-0.5 text-xs text-slate-400">
                         {deal.symbol} · deal #{deal.id.replace("deal-", "")}
                       </div>
                     </td>
@@ -393,7 +458,7 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
                     <td className="py-2.5 pr-3">
                       <span
                         className={cn(
-                          "inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase",
+                          "inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-bold uppercase",
                           deal.reason === "TP"
                             ? "bg-emerald-500/15 text-emerald-400"
                             : isRiskExit
@@ -420,7 +485,7 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
                         Brüt: {deal.grossPnl >= 0 ? "+" : ""}
                         {fmtUsd(deal.grossPnl)}
                       </div>
-                      <div className="num text-[10px] text-slate-500">
+                      <div className="num text-xs text-slate-500">
                         Fee: {fmtUsd(deal.fees, 4)}
                         {deal.funding !== 0 && ` · Fund: ${fmtUsd(deal.funding, 4)}`}
                       </div>
@@ -436,7 +501,7 @@ export function ClosedDealsLedger({ selectedDate, onClearDate, className }: Clos
                       >
                         {fmtUsdSigned(deal.netPnl)}
                       </div>
-                      <div className="text-[10px] text-slate-500">
+                      <div className="text-xs text-slate-500">
                         {isWin ? "Kârlı" : isBreakEven ? "Başabaş" : "Zararlı"}
                       </div>
                     </td>

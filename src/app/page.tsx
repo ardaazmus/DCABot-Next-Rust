@@ -34,6 +34,7 @@ import {
 import { useEngineHealth, useMaintenance } from "@/hooks/use-engine";
 import type { ExecutionEnvironmentChoice, Mode } from "@/lib/engine-types";
 import { fmtDur } from "@/lib/format";
+import { venueFootprint, venueFootprintTitle } from "@/lib/venue-status";
 import { cn } from "@/lib/utils";
 
 type View = "dashboard" | "fleet" | "studio" | "wizard" | "calc" | "backtest" | "knowledge" | "settings";
@@ -120,6 +121,8 @@ export default function Page({ searchParams }: { searchParams: PageSearchParams 
   const { status: maint } = useMaintenance(60000);
 
   const online = health?.status === "ok";
+  // Alt çubuk borsa durumu: gerçek yoklamadan (borsa başına), sabit yazı yerine.
+  const venue = venueFootprint({ online, supported: health?.venues, probes: maint?.venues });
 
   // Faz 0.3 (B-3): Oturum / Kimlik doğrulama kontrolü
   useEffect(() => {
@@ -213,24 +216,33 @@ export default function Page({ searchParams }: { searchParams: PageSearchParams 
             </span>
             <span className="leading-tight">
               <span className="block text-sm font-extrabold tracking-wide text-slate-50">DCABOT</span>
-              <span className="hidden text-[10px] font-medium uppercase tracking-widest text-slate-400 sm:block">
+              <span className="hidden text-xs font-medium uppercase tracking-widest text-slate-400 sm:block">
                 Quantitative Terminal {health?.version ? `v${health.version}` : ""}
               </span>
             </span>
           </button>
 
           <div className="ml-auto flex items-center gap-2">
+            {/* UIX inceleme 2026-12-08 (F1.5): rozet mobilde tamamen gizliydi; motor
+                bağı dar ekranda yalnız sayfanın en altındaki çubukta görünüyordu.
+                Artık her boyutta var: bağlıyken nokta (sürüm ≥sm), koparken yazı. */}
             <span
               className={cn(
-                "hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold tracking-wider sm:inline-flex",
+                "inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-bold tracking-wider",
                 online ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" : "border-rose-500/50 bg-rose-500/10 text-rose-400",
               )}
               aria-live="polite"
+              aria-label={online ? `Motor bağlı (CORE v${health?.version ?? "—"})` : "Motor çevrimdışı (CORE OFFLINE)"}
+              title={online ? `CORE v${health?.version ?? "—"} bağlı` : undefined}
             >
               <span className={cn("relative inline-flex h-2 w-2 rounded-full", online ? "bg-emerald-400 text-emerald-400" : "bg-rose-400 text-rose-400")}>
                 {online && <span className="dot-ping" />}
               </span>
-              {online ? `CORE v${health?.version ?? "—"}` : "CORE OFFLINE"}
+              {online ? (
+                <span className="hidden sm:inline">{`CORE v${health?.version ?? "—"}`}</span>
+              ) : (
+                <span>CORE OFFLINE</span>
+              )}
             </span>
             <KillButton onStopAll={refetch} />
             {authRequired && authenticated && (
@@ -248,7 +260,7 @@ export default function Page({ searchParams }: { searchParams: PageSearchParams 
               </Button>
             )}
             {logoutError && (
-              <span role="alert" className="max-w-20 truncate text-[10px] text-rose-400 sm:max-w-none sm:text-xs">
+              <span role="alert" className="max-w-20 truncate text-xs text-rose-400 sm:max-w-none sm:text-xs">
                 Çıkış başarısız
               </span>
             )}
@@ -297,7 +309,7 @@ export default function Page({ searchParams }: { searchParams: PageSearchParams 
           <nav className="space-y-4" aria-label="Ana gezinme">
             {NAV_GROUPS.map((g) => (
               <div key={g.title}>
-                <div className="mb-1 px-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">{g.title}</div>
+                <div className="mb-1 px-3 text-xs font-bold uppercase tracking-widest text-slate-400">{g.title}</div>
                 <div className="space-y-1">
                   {g.ids.map((id) => {
                     const n = NAV.find((x) => x.id === id)!;
@@ -326,7 +338,7 @@ export default function Page({ searchParams }: { searchParams: PageSearchParams 
           {/* Faz 25 (UIX-28): burada modül kodlarıydı ("FAIL-CLOSED GATES /
               RATIONAL CORE / M01–M20") — tüm UI'da 3 kez tekrarlanıyordu.
               Artık: operasyonel filo özeti + koruma tek yerde, insan diliyle. */}
-          <div className="mt-auto rounded-lg border border-border bg-surface p-3 text-[10px] leading-relaxed text-slate-400">
+          <div className="mt-auto rounded-lg border border-border bg-surface p-3 text-xs leading-relaxed text-slate-400">
             <div className="num text-emerald-500/80">
               BOT {online && health?.readiness ? `${health.readiness.activeBots}/${health.readiness.totalBots} AKTİF` : "—"}
             </div>
@@ -360,7 +372,7 @@ export default function Page({ searchParams }: { searchParams: PageSearchParams 
 
       {/* ---------------- Footer (sticky bottom status bar) ---------------- */}
       <footer className="mt-auto mb-16 border-t border-border bg-surface md:mb-0" aria-label="Durum çubuğu">
-        <div className="thin-scroll flex items-center gap-x-4 gap-y-1 overflow-x-auto px-4 py-2 text-[10px] md:px-6">
+        <div className="thin-scroll flex items-center gap-x-4 gap-y-1 overflow-x-auto px-4 py-2 text-xs md:px-6">
           {/* Faz 20 (UIX-6): veri tazeliği — poll sessiz atlayınca ekranın
               ne kadar bayat olduğu artık görünür. */}
           <DataFreshness lastUpdatedAt={lastUpdatedAt} offline={!online} />
@@ -372,16 +384,23 @@ export default function Page({ searchParams }: { searchParams: PageSearchParams 
           <span className="shrink-0 rounded border border-border-strong bg-surface px-2 py-0.5 font-bold tracking-wider text-slate-300">
             {online && health ? `KORUMA: ${health.gates} ZORUNLU KAPI · TAM-RASYONEL MUHASEBE` : "KORUMA — (motor çevrimdışı)"}
           </span>
-          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {/* UIX inceleme 2026-12-08 (F1.3): burada sabit "BYBIT BAĞLI" yazıyordu
+              ve nokta desteklenen-borsa listesinde "BYBIT" geçmesine göre yanardı —
+              yani hangi borsa erişilemez olursa olsun yeşildi. Artık gerçek yoklama
+              (borsa başına ok/hata) tek satırda: her borsanın adı ve durumu. */}
+          <span
+            className="ml-auto flex shrink-0 items-center gap-1.5"
+            title={venueFootprintTitle(venue)}
+          >
             <span
               className={cn(
                 "inline-flex h-1.5 w-1.5 rounded-full",
-                online && health?.venues.includes("BYBIT") ? "bg-emerald-400" : "bg-rose-400",
+                venue.tone === "ok" ? "bg-emerald-400" : venue.tone === "warn" ? "bg-amber-400" : "bg-rose-400",
               )}
               aria-hidden
             />
-            <span className={cn("font-bold tracking-wider", online ? "text-emerald-400" : "text-rose-400")}>
-              BYBIT {online ? "BAĞLI" : "ÇEVRİMDIŞI"}
+            <span className={cn("font-bold tracking-wider", venue.tone === "ok" ? "text-emerald-400" : venue.tone === "warn" ? "text-amber-400" : "text-rose-400")}>
+              {venue.label}
             </span>
           </span>
         </div>
@@ -401,7 +420,7 @@ export default function Page({ searchParams }: { searchParams: PageSearchParams 
               onClick={() => n.id === "wizard" ? openNewBot("PAPER") : go(n.id)}
               aria-current={navActive(n.id) ? "page" : undefined}
               className={cn(
-                "flex min-h-14 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold",
+                "flex min-h-14 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-semibold",
                 navActive(n.id) ? "text-emerald-400" : "text-slate-400",
               )}
             >
@@ -414,7 +433,7 @@ export default function Page({ searchParams }: { searchParams: PageSearchParams 
           onClick={() => setMoreOpen(true)}
           aria-expanded={moreOpen}
           aria-haspopup="dialog"
-          className="flex min-h-14 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold text-slate-400"
+          className="flex min-h-14 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-semibold text-slate-400"
         >
           <MoreHorizontal className="h-5 w-5" aria-hidden />
           <span className="px-0.5 leading-tight">Diğer</span>

@@ -61,7 +61,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { LadderTable, MeshTable } from "@/components/terminal/ladder";
-import { Panel, PassChip, Spinner } from "@/components/terminal/bits";
+import { Panel, PassChip, pnlTextClass, Spinner } from "@/components/terminal/bits";
 import { useCarriedConfig, type CarriedBotConfig } from "@/lib/carry-config";
 import { TvChart, type TvMarker, type TvPlotSeries, type TvPriceLine } from "@/components/terminal/tv-chart";
 import { SignalBuilder } from "@/components/terminal/signal-builder";
@@ -1239,9 +1239,9 @@ function WizardForm({
           )}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Bot yürütme ortamı</span>
+            <span className="text-xs font-bold uppercase tracking-widest text-slate-400">Bot yürütme ortamı</span>
             <span className={cn(
-              "rounded border px-2 py-0.5 text-[10px] font-extrabold tracking-wider",
+              "rounded border px-2 py-0.5 text-xs font-extrabold tracking-wider",
               executionEnvironmentChoice === "INTERNAL_PAPER"
                 ? "border-emerald-500/40 text-emerald-300"
                 : executionEnvironmentChoice === "EXCHANGE_SANDBOX"
@@ -1255,7 +1255,7 @@ function WizardForm({
                   : "MAINNET LIVE · GERÇEK FON"}
             </span>
           </div>
-          <p className={cn("mt-1 text-[11px]", executionEnvironmentChoice === "INTERNAL_PAPER" ? "text-emerald-200/80" : executionEnvironmentChoice === "EXCHANGE_SANDBOX" ? "text-cyan-200/80" : "text-amber-200/90")}>
+          <p className={cn("mt-1 text-xs", executionEnvironmentChoice === "INTERNAL_PAPER" ? "text-emerald-200/80" : executionEnvironmentChoice === "EXCHANGE_SANDBOX" ? "text-cyan-200/80" : "text-amber-200/90")}>
             {executionEnvironmentChoice === "INTERNAL_PAPER"
               ? "Yerel sanal bakiye ve simülasyon emirleri kullanılır. Borsaya emir gönderilmez; API anahtarı gerekmez."
               : executionEnvironmentChoice === "EXCHANGE_SANDBOX"
@@ -1274,7 +1274,8 @@ function WizardForm({
                 key={label}
                 onClick={() => document.getElementById(`wz-sec-${n}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                  // UIX inceleme 2026-12-08 (F1.5): çip 26 px'ydi; dokunmatik ekranda 44 px hedef.
+                  "flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold transition-colors md:min-h-0 md:px-2.5",
                   ok
                     ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-300"
                     : "border-border bg-surface text-slate-500 hover:border-border-strong",
@@ -1282,7 +1283,7 @@ function WizardForm({
               >
                 <span
                   className={cn(
-                    "flex h-4 w-4 items-center justify-center rounded-full text-[9px]",
+                    "flex h-4 w-4 items-center justify-center rounded-full text-xs",
                     ok ? "bg-emerald-500 text-[#04150e]" : "bg-secondary text-slate-500",
                   )}
                 >
@@ -1351,7 +1352,7 @@ function WizardForm({
                   </div>
                   <div className="mt-3 text-sm font-bold text-slate-100">{s.name}</div>
                   <p className="mt-1 text-xs leading-relaxed text-slate-500">{s.desc}</p>
-                  <div className="num mt-2 text-[10px] text-slate-400">{s.signalPool ? `SIGNAL HAVUZU · motor: ${s.kind}` : s.kind}</div>
+                  <div className="num mt-2 text-xs text-slate-400">{s.signalPool ? `SIGNAL HAVUZU · motor: ${s.kind}` : s.kind}</div>
                 </button>
               );
             })}
@@ -1389,11 +1390,11 @@ function WizardForm({
                 <div className="mt-4 border-t border-border pt-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-200">Yürütme ortamı</div>
-                      <p className="mt-0.5 text-[10px] text-slate-500">İç simülasyon, borsanın Demo/Testnet hesabı ve Mainnet ayrı seçimlerdir.</p>
+                      <div className="text-xs font-bold uppercase tracking-wider text-slate-200">Yürütme ortamı</div>
+                      <p className="mt-0.5 text-xs text-slate-500">İç simülasyon, borsanın Demo/Testnet hesabı ve Mainnet ayrı seçimlerdir.</p>
                     </div>
                     <span className={cn(
-                      "rounded border px-1.5 py-0.5 text-[9px] font-bold tracking-wider",
+                      "rounded border px-1.5 py-0.5 text-xs font-bold tracking-wider",
                       executionEnvironmentChoice === "INTERNAL_PAPER"
                         ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-300"
                         : executionEnvironmentChoice === "EXCHANGE_SANDBOX"
@@ -1426,13 +1427,13 @@ function WizardForm({
                           className={cn("min-h-16 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40", tone)}
                         >
                           <span className="block text-xs font-bold">{option.title}</span>
-                          <span className="mt-1 block text-[10px] opacity-80">{option.detail}</span>
+                          <span className="mt-1 block text-xs opacity-80">{option.detail}</span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
-                <p className="mt-2 text-[11px] text-slate-400">
+                <p className="mt-2 text-xs text-slate-400">
                   {executionEnvironmentChoice === "INTERNAL_PAPER"
                     ? "PAPER emirleri simülasyon çekirdeğinde doldurulur; borsa hesabı ve API anahtarı kullanılmaz."
                     : executionEnvironmentAvailable
@@ -1453,7 +1454,7 @@ function WizardForm({
                         type="button"
                         onClick={() => setQuoteFilter(q)}
                         className={cn(
-                          "rounded px-2 py-0.5 text-[10px] font-mono font-medium transition-colors",
+                          "rounded px-2 py-0.5 text-xs font-mono font-medium transition-colors",
                           quoteFilter === q
                             ? "border border-cyan-500/50 bg-cyan-500/20 text-cyan-300"
                             : "border border-border-strong bg-surface text-slate-400 hover:text-slate-200",
@@ -1479,7 +1480,7 @@ function WizardForm({
                   />
                   {listOpen && filteredInstruments.length > 0 && (
                     <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-border-strong bg-surface shadow-xl">
-                      <div className="num sticky top-0 border-b border-border-strong bg-surface px-3 py-1.5 font-mono text-[10px] text-slate-400">
+                      <div className="num sticky top-0 border-b border-border-strong bg-surface px-3 py-1.5 font-mono text-xs text-slate-400">
                         {venue} {category.toUpperCase()} · {filteredInstruments.length} / {instruments.length} çift
                       </div>
                       {filteredInstruments.slice(0, 40).map((i) => (
@@ -1500,7 +1501,7 @@ function WizardForm({
                           )}
                         >
                           <span>{i.symbol}</span>
-                          <span className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                          <span className="flex items-center gap-1.5 text-xs text-slate-400">
                             {(() => {
                               const t = tickers[i.symbol];
                               if (!t) return null;
@@ -1526,7 +1527,7 @@ function WizardForm({
                 </div>
                 {/* Hızlı Seçim Popüler Coinler */}
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10px] text-slate-400">Popüler:</span>
+                  <span className="text-xs text-slate-400">Popüler:</span>
                   {QUICK_COINS.map((c) => {
                     const qAsset = quoteFilter === "ALL" ? "USDT" : quoteFilter;
                     const targetSymbol = `${c}${qAsset}`;
@@ -1545,7 +1546,7 @@ function WizardForm({
                           }
                         }}
                         className={cn(
-                          "rounded border px-2 py-0.5 font-mono text-[11px] transition-colors",
+                          "rounded border px-2 py-0.5 font-mono text-xs transition-colors",
                           isSelected
                             ? "border-cyan-500/60 bg-cyan-500/20 text-cyan-200"
                             : "border-[#252f42] bg-[#141a26] text-slate-300 hover:border-cyan-500/40 hover:text-cyan-300",
@@ -1559,7 +1560,7 @@ function WizardForm({
                     <button
                       type="button"
                       onClick={() => setSymbolQuery("")}
-                      className="ml-auto text-[10px] text-slate-400 hover:text-slate-300 underline"
+                      className="ml-auto text-xs text-slate-400 hover:text-slate-300 underline"
                     >
                       Aramayı temizle
                     </button>
@@ -1583,7 +1584,7 @@ function WizardForm({
                     </SelectContent>
                   </Select>
                 </div>
-                <p className="mt-2 text-[11px] text-slate-400">
+                <p className="mt-2 text-xs text-slate-400">
                   Borsa: <span className="font-mono text-emerald-400">{venue}</span> · Kategori: <span className="font-mono text-cyan-400">{category}</span>
                   {isShort && " — short strateji linear (vadeli) gerektirir"}
                 </p>
@@ -1603,7 +1604,7 @@ function WizardForm({
                   Hazır AI / Risk Profilleri (Pionex & 3Commas benchmark)
                 </span>
                 {activePresetKey && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-bold text-emerald-300">
                     <Check className="h-3 w-3" /> Aktif Profil: {activePresetKey.toUpperCase()}
                   </span>
                 )}
@@ -1638,13 +1639,13 @@ function WizardForm({
                           <span className={cn("text-xs font-bold", isSelected ? "text-emerald-300" : "text-slate-200")}>
                             {p.label}
                           </span>
-                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[9px] font-semibold text-slate-300">
+                          <span className="rounded bg-secondary px-1.5 py-0.5 text-xs font-semibold text-slate-300">
                             {p.badge}
                           </span>
                         </div>
-                        <p className="mt-1 text-[10px] leading-snug text-slate-400">{p.desc}</p>
+                        <p className="mt-1 text-xs leading-snug text-slate-400">{p.desc}</p>
                       </div>
-                      <div className="mt-2.5 flex items-center justify-between border-t border-border/60 pt-2 text-[10px]">
+                      <div className="mt-2.5 flex items-center justify-between border-t border-border/60 pt-2 text-xs">
                         <span className="font-semibold text-cyan-300">Düşüş Koruması: {p.dropCoverage}</span>
                         <span className="text-slate-400">{p.safety} Kademe · TP %{p.tp}</span>
                       </div>
@@ -1671,18 +1672,18 @@ function WizardForm({
                           -%{dcaCoverageStats.dropPct.toFixed(1)}
                         </span>
                       </span>
-                      <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold", dcaCoverageStats.riskTier.badgeBg)}>
+                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-bold", dcaCoverageStats.riskTier.badgeBg)}>
                         {dcaCoverageStats.riskTier.label}
                       </span>
                     </div>
-                    <p className="text-[10px] text-slate-400">
+                    <p className="text-xs text-slate-400">
                       Giriş fiyatından itibaren %{dcaCoverageStats.dropPct.toFixed(1)} değer kaybına kadar {maxSafety} güvenlik emri ile ortalama maliyet düşürülür.
                     </p>
                   </div>
-                  <div className="num shrink-0 rounded-lg border border-border/60 bg-surface/80 px-2.5 py-1 text-right text-[11px] text-slate-300">
-                    <span className="block text-[10px] text-slate-500">Planlanan Toplam Sermaye</span>
+                  <div className="num shrink-0 rounded-lg border border-border/60 bg-surface/80 px-2.5 py-1 text-right text-xs text-slate-300">
+                    <span className="block text-xs text-slate-500">Planlanan Toplam Sermaye</span>
                     <span className="font-bold text-slate-100">{fmtUsd(dcaCoverageStats.totalCapital, 2)}</span>
-                    <span className="block text-[9px] text-slate-500">
+                    <span className="block text-xs text-slate-500">
                       {dcaCoverageStats.isExact ? "✓ Merdiven kesin" : "≈ Tahmini"}
                     </span>
                   </div>
@@ -1703,7 +1704,7 @@ function WizardForm({
                       key={m}
                       onClick={() => setSizingMode(m)}
                       className={cn(
-                        "flex-1 rounded-lg border px-2 py-2 text-[11px] font-bold",
+                        "flex-1 rounded-lg border px-2 py-2 text-xs font-bold",
                         sizingMode === m ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300" : "border-border text-slate-500",
                       )}
                     >
@@ -1725,7 +1726,7 @@ function WizardForm({
                       + gereken toplam nakit; calc yanıtı geldikçe canlı. */}
                   {calcDca && calcDca.levels.length > 0 && (
                     <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-2.5">
-                      <p className="text-[11px] leading-snug text-cyan-200/90">
+                      <p className="text-xs leading-snug text-cyan-200/90">
                         <span className="font-semibold">Fiyat kapsama:</span> bu yapı, fiyatın{" "}
                         <span className="num font-bold">
                           %{
@@ -1753,7 +1754,7 @@ function WizardForm({
                       key={m}
                       onClick={() => setGridMode(m)}
                       className={cn(
-                        "flex-1 rounded-lg border px-2 py-2 text-[11px] font-bold",
+                        "flex-1 rounded-lg border px-2 py-2 text-xs font-bold",
                         gridMode === m ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300" : "border-border text-slate-500",
                       )}
                     >
@@ -1766,7 +1767,7 @@ function WizardForm({
                   {/* Faz 22 (P1-18 kalanı): n seviye = n ARALIK; mesh n+1 çizgi
                       üretir (alt+üst sınırlar dâhil) — sektörel konvansiyon
                       belgelendi. */}
-                  <p className="mt-1 text-[10px] leading-snug text-slate-500">
+                  <p className="mt-1 text-xs leading-snug text-slate-500">
                     {gridLevels} seviye = {gridLevels} işlem aralığı; mesh {gridLevels + 1} fiyat çizgisiyle kurulur (alt ve üst sınır dâhil).
                   </p>
                 </div>
@@ -1776,11 +1777,11 @@ function WizardForm({
                 <div className="mt-4 flex items-center justify-between rounded-lg border border-border bg-surface p-3">
                   <div>
                     <div className="text-xs font-semibold text-slate-300">İz Süren Grid (Trail)</div>
-                    <div className="text-[11px] text-slate-400">Fiyat mesh dışında kapanırsa ızgara bir genişlik kayar — trendi takip eder</div>
+                    <div className="text-xs text-slate-400">Fiyat mesh dışında kapanırsa ızgara bir genişlik kayar — trendi takip eder</div>
                   </div>
                   <Switch checked={gridTrail} onCheckedChange={setGridTrail} aria-label="Grid trail" />
                 </div>
-                <p className="mt-3 text-[11px] text-slate-400">
+                <p className="mt-3 text-xs text-slate-400">
                   Fee-breaker: seviyeler arası spread maker ücretini karşılamıyorsa motor launch'ı reddeder.
                 </p>
               </Panel>
@@ -1791,7 +1792,7 @@ function WizardForm({
                 <div className="flex items-center justify-between rounded-lg border border-border bg-surface p-3">
                   <div>
                     <div className="text-xs font-semibold text-slate-300">Net TP (M05)</div>
-                    <div className="text-[11px] text-slate-400">Ücret + funding sonrası exact kâr hedefi</div>
+                    <div className="text-xs text-slate-400">Ücret + funding sonrası exact kâr hedefi</div>
                   </div>
                   <Switch checked={netTp} onCheckedChange={setNetTp} aria-label="Net TP" />
                 </div>
@@ -1799,7 +1800,7 @@ function WizardForm({
                 <div className="flex items-center justify-between rounded-lg border border-border bg-surface p-3">
                   <div>
                     <div className="text-xs font-semibold text-slate-300">Stop-Loss</div>
-                    <div className="text-[11px] text-slate-400">M20 devriye: SL ≤ deviation ise çakışma</div>
+                    <div className="text-xs text-slate-400">M20 devriye: SL ≤ deviation ise çakışma</div>
                   </div>
                   <Switch checked={slEnabled} onCheckedChange={setSlEnabled} aria-label="Stop-loss" />
                 </div>
@@ -1818,7 +1819,7 @@ function WizardForm({
                 <div className="flex items-center justify-between rounded-lg border border-border bg-surface p-3">
                   <div>
                     <div className="text-xs font-semibold text-slate-300">Trailing TP (M10)</div>
-                    <div className="text-[11px] text-slate-400">ARMED → peak takip → geri çekilmede çıkış</div>
+                    <div className="text-xs text-slate-400">ARMED → peak takip → geri çekilmede çıkış</div>
                   </div>
                   <Switch checked={trailing} onCheckedChange={setTrailing} aria-label="Trailing" />
                 </div>
@@ -1839,7 +1840,7 @@ function WizardForm({
                   integer
                 />
                 {isFuturesDca && (
-                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11px] leading-relaxed text-amber-300/90">
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs leading-relaxed text-amber-300/90">
                     M07 likidasyon aktif: pozisyon marjin sınırına ulaşınca LIQ zorunlu kapanışı çalışır, bekleyen emirler iptal edilir ve deal kayıp olarak kapanır.
                   </div>
                 )}
@@ -1884,7 +1885,7 @@ function WizardForm({
                   </div>
                 </div>
                 {!hedgeValid && (
-                  <p className="mt-2 text-[11px] text-rose-400">
+                  <p className="mt-2 text-xs text-rose-400">
                     Geçersiz hedge girdisi: ρ 0.05–1 aralığında, birleşik hedef 1–200, koruma tetikleyici (0, 100] arasında olmalı — motor 422 döner.
                   </p>
                 )}
@@ -1904,13 +1905,13 @@ function WizardForm({
                       className="num min-h-11 border-border-strong bg-surface text-slate-100"
                       aria-label="Koruma tetikleyici düşüş yüzdesi"
                     />
-                    <p className="text-[10px] leading-relaxed text-slate-400">
+                    <p className="text-xs leading-relaxed text-slate-400">
                       Ana pozisyon, koşu zirvesinden bu kadar düşünce motor GERÇEK bir short koruma emri açar (rho × pozisyon).
                       Varsayılan %6; artık config'ten yönetilir.
                     </p>
                   </div>
                 )}
-                <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
+                <p className="mt-3 text-xs leading-relaxed text-slate-400">
                   ρ, karşı bacağın (koruma pozisyonunun) notional oranıdır; birleşik kâr hedefi iki bacağın toplam
                   kâr hedefidir. Motor gerçek HedgeEngine ile çift pozisyon açar (M18). Bacak bazlı k/z, birleşik
                   k/z ve spawn geçmişi stüdyodaki Hedge sekmesinde canlı izlenir.
@@ -1926,7 +1927,7 @@ function WizardForm({
                     onClick={() => setScMode(m.mode)}
                     aria-pressed={scMode === m.mode}
                     className={cn(
-                      "min-h-11 rounded-lg border px-2 py-2 text-[11px] font-bold transition-colors",
+                      "min-h-11 rounded-lg border px-2 py-2 text-xs font-bold transition-colors",
                       scMode === m.mode ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-300" : "border-border bg-surface text-slate-400 hover:border-border-strong",
                     )}
                   >
@@ -1934,12 +1935,12 @@ function WizardForm({
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-[11px] text-slate-400">{SC_MODES.find((m) => m.mode === scMode)?.hint}</p>
+              <p className="mt-2 text-xs text-slate-400">{SC_MODES.find((m) => m.mode === scMode)?.hint}</p>
 
               {scMode === "PRICE_BELOW" && (
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <NumField label="Başlama Eşiği (fiyat ≤)" value={scPrice} onChange={setScPrice} />
-                  <div className="flex items-end pb-1 text-[11px] text-slate-400">
+                  <div className="flex items-end pb-1 text-xs text-slate-400">
                     Her yeni deal bu koşula bağlıdır — bar kapanışında değerlendirilir.
                   </div>
                 </div>
@@ -1947,7 +1948,7 @@ function WizardForm({
               {scMode === "PRICE_ABOVE" && (
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <NumField label="Başlama Eşiği (fiyat ≥)" value={scPrice} onChange={setScPrice} />
-                  <div className="flex items-end pb-1 text-[11px] text-slate-400">
+                  <div className="flex items-end pb-1 text-xs text-slate-400">
                     Kırılım yukarı onaylanınca işleme girer — bar kapanışında değerlendirilir.
                   </div>
                 </div>
@@ -1979,7 +1980,7 @@ function WizardForm({
                 <div className="mt-3 space-y-3">
                   {/* şablonlar + kitaplık */}
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Şablonlar:</span>
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Şablonlar:</span>
                     {PINE_TEMPLATES.map((t) => (
                       <button
                         key={t.name}
@@ -1993,7 +1994,7 @@ function WizardForm({
                           setLibLoadedId(null);
                           setLibName("");
                         }}
-                        className="min-h-9 rounded-md border border-border bg-surface px-3 text-[11px] font-semibold text-slate-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-300"
+                        className="min-h-9 rounded-md border border-border bg-surface px-3 text-xs font-semibold text-slate-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-300"
                       >
                         {t.name}
                       </button>
@@ -2002,7 +2003,7 @@ function WizardForm({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="min-h-9 border-border-strong text-[11px] text-slate-200 hover:bg-secondary"
+                      className="min-h-9 border-border-strong text-xs text-slate-200 hover:bg-secondary"
                       onClick={openLib}
                     >
                       <Library className="mr-1.5 h-3.5 w-3.5" aria-hidden />
@@ -2129,7 +2130,7 @@ function WizardForm({
                         {pineInfo.decl?.pyramiding ? ` · pyramiding=${pineInfo.decl.pyramiding} (desteklenmiyor — 1 olarak işlenir)` : ""}
                       </div>
                       {(pineInfo.notes?.length ?? 0) > 0 && (
-                        <div className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-300">
+                        <div className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-300">
                           {pineInfo.notes!.map((n, i) => (
                             <div key={i} className="leading-relaxed">
                               ⚠ {n}
@@ -2141,7 +2142,7 @@ function WizardForm({
                         <div className="mt-2 grid gap-2 sm:grid-cols-3">
                           {pineInfo.inputs.map((k) => (
                             <div key={k}>
-                              <Label className="text-[10px] text-emerald-200/70">{k}</Label>
+                              <Label className="text-xs text-emerald-200/70">{k}</Label>
                               <Input
                                 value={pineInputs[k] ?? ""}
                                 onChange={(e) => setPineInputs((p) => ({ ...p, [k]: e.target.value }))}
@@ -2152,7 +2153,7 @@ function WizardForm({
                           ))}
                         </div>
                       )}
-                      <div className="mt-2 text-[10px] leading-relaxed text-emerald-200/60">
+                      <div className="mt-2 text-xs leading-relaxed text-emerald-200/60">
                         Kullanılan fonksiyonlar: {pineInfo.functions.join(", ") || "—"} · ta.*[n] geçmişi desteklenir · Pyramiding yok (açık pozisyon
                         varken entry yoksayılır) · ta.* koşullu blok içinde seriyi kaydırabilir (TV uyarısı gibi derleme notu düşer).
                       </div>
@@ -2164,10 +2165,10 @@ function WizardForm({
                   )}
                   {pineBt && (
                     <div className="rounded-md border border-border-strong bg-surface p-3">
-                      <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                      <div className="text-xs font-bold uppercase tracking-wide text-slate-400">
                         Pine Backtest — {symbol ?? "?"} · {intervalSel} · {pineBt.metrics.bars} bar (gerçekçi dolum modeli)
                       </div>
-                      <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
+                      <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                         <div className="rounded border border-border p-2">
                           <div className="text-slate-500">Giriş Emri</div>
                           <div className="num font-bold text-slate-100">{pineBt.entries}</div>
@@ -2178,7 +2179,7 @@ function WizardForm({
                         </div>
                         <div className="rounded border border-border p-2">
                           <div className="text-slate-500">Getiri</div>
-                          <div className={cn("num font-bold", Number(pineBt.metrics.total_return_pct) >= 0 ? "text-emerald-400" : "text-rose-400")}>
+                          <div className={cn("num font-bold", pnlTextClass(pineBt.metrics.total_return_pct))}>
                             {pineBt.metrics.total_return_pct}%
                           </div>
                         </div>
@@ -2188,21 +2189,21 @@ function WizardForm({
                         </div>
                       </div>
                       {pineBt.metrics.fill_realism && (
-                        <div className="mt-2 text-[10px] text-slate-400">
+                        <div className="mt-2 text-xs text-slate-400">
                           Dolum modeli: {pineBt.metrics.fill_realism.marketable_taker} taker · {pineBt.metrics.fill_realism.resting_touch} resting ·{" "}
                           {pineBt.metrics.fill_realism.open_gap_better} gap-better · maker fee {pineBt.metrics.fill_realism.maker_fees} / taker fee{" "}
                           {pineBt.metrics.fill_realism.taker_fees}
                         </div>
                       )}
                       {pineBt.pineWarnings.length > 0 && (
-                        <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/5 p-2 text-[10px] text-amber-300">
+                        <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-300">
                           {pineBt.pineWarnings.map((w, i) => (
                             <div key={i}>· {w}</div>
                           ))}
                         </div>
                       )}
                       {(pineBt.pineNotes?.length ?? 0) > 0 && (
-                        <div className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-[10px] text-amber-300">
+                        <div className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-300">
                           <span className="font-bold">Derleme notları:</span>
                           {pineBt.pineNotes!.map((n, i) => (
                             <div key={i} className="leading-relaxed">
@@ -2214,7 +2215,7 @@ function WizardForm({
                       {/* Task 21 — plotlar ANA GRAFİKTE: backtest'in kendi barları + pine plot çizgileri + fill okları. */}
                       {pineBt.bars && pineBt.bars.length > 0 && (
                         <div className="mt-3">
-                          <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                          <div className="text-xs font-bold uppercase tracking-wide text-slate-400">
                             Fiyat Grafiği — Pine Plotları + Fill İşaretleri (backtest bar penceresi)
                           </div>
                           <div className="mt-1.5">
@@ -2232,14 +2233,14 @@ function WizardForm({
                       {/* Task 20 — sparkline fallback (bar penceresi yoksa plotlar hâlâ görünür) */}
                       {!(pineBt.bars && pineBt.bars.length > 0) && pineBt.pinePlots && Object.keys(pineBt.pinePlots).length > 0 && (
                         <div className="mt-3">
-                          <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Plot Serileri</div>
+                          <div className="text-xs font-bold uppercase tracking-wide text-slate-400">Plot Serileri</div>
                           <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
                             {Object.entries(pineBt.pinePlots).map(([title, series]) => {
                               const nums = series.map((s) => (s === "na" ? null : Number(s)));
                               const valid = nums.filter((n): n is number => n !== null && Number.isFinite(n));
                               if (valid.length < 2) {
                                 return (
-                                  <div key={title} className="rounded border border-border p-2 text-[10px] text-slate-400">
+                                  <div key={title} className="rounded border border-border p-2 text-xs text-slate-400">
                                     {title}: çizilebilir veri yok
                                   </div>
                                 );
@@ -2255,7 +2256,7 @@ function WizardForm({
                                 .join(" ");
                               return (
                                 <div key={title} className="rounded border border-border p-2">
-                                  <div className="flex items-baseline justify-between text-[10px]">
+                                  <div className="flex items-baseline justify-between text-xs">
                                     <span className="text-slate-400">{title}</span>
                                     <span className="num text-slate-500">
                                       {String(valid[valid.length - 1])} (min {String(mn)} / max {String(mx)})
@@ -2270,7 +2271,7 @@ function WizardForm({
                           </div>
                         </div>
                       )}
-                      <div className="mt-2 flex items-center gap-2 text-[10px] leading-relaxed text-slate-400">
+                      <div className="mt-2 flex items-center gap-2 text-xs leading-relaxed text-slate-400">
                         {pineBt.botStopsApplied ? (
                           <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300">Bot TP/SL EKTE</span>
                         ) : (
@@ -2284,7 +2285,7 @@ function WizardForm({
                       </div>
                     </div>
                   )}
-                  <div className="rounded-md border border-border-strong bg-surface p-3 text-[11px] leading-relaxed text-slate-400">
+                  <div className="rounded-md border border-border-strong bg-surface p-3 text-xs leading-relaxed text-slate-400">
                     <span className="font-semibold text-slate-400">Desteklenen alt küme:</span> ta.sma/ema/rma/rsi/tr/atr/highest/lowest/
                     change/mom/crossover/crossunder/cross/sum/cum/barssince · math.abs/max/min/round/floor/ceil/pow · input.float/int/bool/
                     string · strategy.entry/close/close_all/exit(stop=,limit=) · if/else, ternary, [n] geçmişi, and/or/not. Tam PineScript
@@ -2309,9 +2310,9 @@ function WizardForm({
                             <div className="min-w-0 flex-1">
                               <div className="truncate text-xs font-semibold text-slate-200">
                                 {s.name}
-                                {libLoadedId === s.id && <span className="ml-1.5 text-[9px] text-emerald-400">✓ yüklü</span>}
+                                {libLoadedId === s.id && <span className="ml-1.5 text-xs text-emerald-400">✓ yüklü</span>}
                               </div>
-                              <div className="text-[10px] text-slate-400">
+                              <div className="text-xs text-slate-400">
                                 {s.code.split("\n").length} satır · {Object.keys(s.inputs ?? {}).length} input
                                 {s.updatedAt ? ` · ${new Date(s.updatedAt).toLocaleDateString("tr-TR")}` : ""}
                               </div>
@@ -2320,7 +2321,7 @@ function WizardForm({
                               size="sm"
                               variant="outline"
                               disabled={libBusy}
-                              className="min-h-9 border-emerald-500/40 text-[11px] text-emerald-300 hover:bg-emerald-500/10"
+                              className="min-h-9 border-emerald-500/40 text-xs text-emerald-300 hover:bg-emerald-500/10"
                               onClick={() => loadFromLib(s)}
                             >
                               Yükle
@@ -2330,7 +2331,7 @@ function WizardForm({
                                 size="sm"
                                 variant="outline"
                                 disabled={libBusy}
-                                className="min-h-9 border-rose-500/50 px-2 text-[11px] text-rose-300 hover:bg-rose-500/10"
+                                className="min-h-9 border-rose-500/50 px-2 text-xs text-rose-300 hover:bg-rose-500/10"
                                 onClick={() => void deleteFromLib(s.id)}
                               >
                                 Onayla
@@ -2349,10 +2350,10 @@ function WizardForm({
                             )}
                           </div>
                         ))}
-                        {libErr && <div className="rounded-md border border-rose-500/40 bg-rose-500/10 p-2 text-[11px] text-rose-300">{libErr}</div>}
+                        {libErr && <div className="rounded-md border border-rose-500/40 bg-rose-500/10 p-2 text-xs text-rose-300">{libErr}</div>}
                       </div>
                       <div className="space-y-2 border-t border-border pt-3">
-                        <Label className="text-[11px] text-slate-400">Editördeki kodu kaydet</Label>
+                        <Label className="text-xs text-slate-400">Editördeki kodu kaydet</Label>
                         <div className="flex flex-wrap gap-2">
                           <Input
                             value={libName}
@@ -2375,7 +2376,7 @@ function WizardForm({
                               size="sm"
                               variant="outline"
                               disabled={libBusy || !pineCode.trim()}
-                              className="min-h-10 border-border-strong text-[11px] text-slate-300 hover:bg-secondary"
+                              className="min-h-10 border-border-strong text-xs text-slate-300 hover:bg-secondary"
                               onClick={() => void updateInLib()}
                             >
                               Güncelle
@@ -2401,7 +2402,7 @@ function WizardForm({
                 </div>
               )}
               {scMode === "RSI_BELOW" && (
-                <div className="mt-3 rounded-md border border-border-strong bg-surface p-3 text-[11px] text-slate-400">
+                <div className="mt-3 rounded-md border border-border-strong bg-surface p-3 text-xs text-slate-400">
                   RSI 14 periyot kapanış penceresiyle exact-fraction hesaplanır; ilk ~14 barda koşul sağlanmaz (ısınma penceresi).
                 </div>
               )}
@@ -2563,7 +2564,7 @@ function WizardForm({
             </Panel>
 
             <Panel title="Gate Kontrol Listesi" icon={<ShieldCheck className="h-4 w-4 text-slate-500" aria-hidden />}>
-              <p className="mb-2 text-[11px] text-slate-400">Rozetler canlı state'ten hesaplanır — koşulsuz yeşil yoktur.</p>
+              <p className="mb-2 text-xs text-slate-400">Rozetler canlı state'ten hesaplanır — koşulsuz yeşil yoktur.</p>
               <ul className="space-y-1.5">
                 {gateRows.map((r) => (
                   <GateRow key={r.code} code={r.code} desc={r.desc} state={r.state} note={r.note} />
@@ -2583,7 +2584,7 @@ function WizardForm({
         {/* ---------------- SECTION 6: Risk Motoru & Piyasa Korumaları (Task 16) ---------------- */}
         <WizardSection n={6} title="Risk Motoru & Piyasa Korumaları" valid={sec6Valid} hidden={!kind}>
           <div className="space-y-4">
-            <p className="text-[11px] leading-relaxed text-slate-400">
+            <p className="text-xs leading-relaxed text-slate-400">
               Zero Hard-Block: motor sizi engellemez — koruma tetiklenince uyarı verir ve onayınızla izin verir
               (Kullanıcı Kendi Riskini Taşır). Değişmezler (Zero-Withdrawal, Gate 6 sermaye) bu panelde esnetilemez.
             </p>
@@ -2599,7 +2600,7 @@ function WizardForm({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-semibold text-slate-200">{g.name}</div>
-                      <div className="mt-0.5 text-[11px] leading-snug text-slate-400">{g.desc}</div>
+                      <div className="mt-0.5 text-xs leading-snug text-slate-400">{g.desc}</div>
                     </div>
                     <div className="flex shrink-0 gap-1.5" role="group" aria-label={`${g.name} modu`}>
                       <button
@@ -2612,8 +2613,8 @@ function WizardForm({
                             : "border-border bg-surface text-slate-500 hover:border-border-strong",
                         )}
                       >
-                        <span className="block text-[11px] font-bold leading-tight">ZORUNLU</span>
-                        <span className="block text-[9px] leading-tight opacity-70">Engeller</span>
+                        <span className="block text-xs font-bold leading-tight">ZORUNLU</span>
+                        <span className="block text-xs leading-tight opacity-70">Engeller</span>
                       </button>
                       <button
                         onClick={() => setGuard(g.key, "PERMISSIVE_WITH_WARNING")}
@@ -2625,8 +2626,8 @@ function WizardForm({
                             : "border-border bg-surface text-slate-500 hover:border-border-strong",
                         )}
                       >
-                        <span className="block text-[11px] font-bold leading-tight">UYARI + İZİN</span>
-                        <span className="block text-[9px] leading-tight opacity-70">Engellemez</span>
+                        <span className="block text-xs font-bold leading-tight">UYARI + İZİN</span>
+                        <span className="block text-xs leading-tight opacity-70">Engellemez</span>
                       </button>
                     </div>
                   </div>
@@ -2654,7 +2655,7 @@ function WizardForm({
                   className="num min-h-11 border-border-strong bg-surface text-slate-100"
                   aria-label="Aynı anda bekleyecek güvenlik emri sayısı"
                 />
-                <p className="text-[10px] text-slate-400">
+                <p className="text-xs text-slate-400">
                   Maks. güvenlik emri: {maxSafety} — üst sınır otomatik kelepirlenir.
                 </p>
               </div>
@@ -2675,7 +2676,7 @@ function WizardForm({
                   className="num min-h-11 border-border-strong bg-surface text-slate-100"
                   aria-label="Günlük devre kesici yüzdesi"
                 />
-                <p className="text-[10px] text-slate-400">
+                <p className="text-xs text-slate-400">
                   Günlük drawdown bu eşiği aşınca bot yeni emir üretmeyi keser. Default: %2.
                 </p>
               </div>
@@ -2704,8 +2705,8 @@ function WizardForm({
                         : "border-border bg-surface text-slate-500 hover:border-border-strong",
                     )}
                   >
-                    <span className="block text-[11px] font-bold leading-tight">{o.t}</span>
-                    <span className="block text-[9px] leading-tight opacity-70">{o.s}</span>
+                    <span className="block text-xs font-bold leading-tight">{o.t}</span>
+                    <span className="block text-xs leading-tight opacity-70">{o.s}</span>
                   </button>
                 ))}
               </div>
@@ -2721,7 +2722,7 @@ function WizardForm({
                     onClick={() => patchRiskPolicy({ session_type: s.value })}
                     aria-pressed={riskPolicy.session_type === s.value}
                     className={cn(
-                      "min-h-11 rounded-lg border px-2 py-2 text-[11px] font-bold transition-colors",
+                      "min-h-11 rounded-lg border px-2 py-2 text-xs font-bold transition-colors",
                       riskPolicy.session_type === s.value
                         ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-300"
                         : "border-border bg-surface text-slate-500 hover:border-border-strong",
@@ -2731,7 +2732,7 @@ function WizardForm({
                   </button>
                 ))}
               </div>
-              <p className="text-[10px] text-slate-400">
+              <p className="text-xs text-slate-400">
                 Seans takvimi Gate 7 ve Gate 8a tarafından kullanılır — Kripto 24/7 dışında seans koruması ZORUNLU
                 modda piyasa kapalıyken alımı bekletir.
               </p>
@@ -2754,7 +2755,7 @@ function WizardForm({
                 {needsAck || certGateFailed ? <TriangleAlert className="h-4 w-4" aria-hidden /> : <ShieldCheck className="h-4 w-4" aria-hidden />}
                 RİSK UYARILARI
                 {needsAck && (
-                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-300">
                     {displayWarnings.length} UYARI
                   </span>
                 )}
@@ -2762,14 +2763,14 @@ function WizardForm({
               {/* Advisory risks can be acknowledged; a failed LIVE certificate
                   is a hard block and is never included in the acknowledgment. */}
               {displayWarnings.length === 0 && !certGateFailed ? (
-                <p className="mt-2 text-[11px] text-slate-400">
+                <p className="mt-2 text-xs text-slate-400">
                   Aktif uyarı yok — tüm korumalar ZORUNLU modda ve riskli modlar kapalı. Onay kutusu gerekmez.
                 </p>
               ) : (
                 <>
                   <ol className="mt-2 space-y-1.5">
                     {displayWarnings.length > 0 && (
-                      <li className="flex items-start gap-2 text-[11px] leading-snug">
+                      <li className="flex items-start gap-2 text-xs leading-snug">
                         <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden />
                         <span className="text-amber-200/90">
                           <span className="font-semibold">1. Strateji &amp; politika uyarıları ({displayWarnings.length}):</span> aşağıda maddelenen
@@ -2778,7 +2779,7 @@ function WizardForm({
                       </li>
                     )}
                     {certGateFailed && (
-                      <li className="flex items-start gap-2 text-[11px] leading-snug">
+                      <li className="flex items-start gap-2 text-xs leading-snug">
                         <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden />
                         <span className="text-rose-200/90">
                           <span className="font-semibold">
@@ -2791,7 +2792,7 @@ function WizardForm({
                   </ol>
                   <ul className="mt-1.5 space-y-1.5 border-l border-amber-500/20 pl-3">
                     {displayWarnings.map((w) => (
-                      <li key={w.code} className="flex items-start gap-2 text-[11px] leading-snug">
+                      <li key={w.code} className="flex items-start gap-2 text-xs leading-snug">
                         {w.severity === "WARN" ? (
                           <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden />
                         ) : (
@@ -2815,14 +2816,14 @@ function WizardForm({
                         className="mt-0.5 border-amber-500/60 data-[state=checked]:border-amber-500 data-[state=checked]:bg-amber-500 data-[state=checked]:text-[#1c1204]"
                         aria-label="Risk uyarılarını okudum ve onaylıyorum"
                       />
-                      <span className="text-[11px] leading-snug text-amber-200/90">
+                      <span className="text-xs leading-snug text-amber-200/90">
                         Yukarıdaki <span className="font-semibold">strateji ve politika uyarılarını</span> okudum, anladım ve sorumluluğu üstleniyorum.
                         (Onay olay kaydına yazılır.)
                       </span>
                     </label>
                   )}
                   {serverWarnings.length > 0 && (
-                    <p className="mt-1.5 text-[10px] text-slate-400">
+                    <p className="mt-1.5 text-xs text-slate-400">
                       Motor 422 yanıtı uyarı listesini doğruladı — onay işaretliyse BOTU BAŞLAT&apos;a tekrar basın.
                     </p>
                   )}
@@ -2848,7 +2849,7 @@ function WizardForm({
           )}
           {chartLines.length > 0 && (
             <div className="flex flex-wrap gap-1 px-1 pt-2">
-              <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-slate-400">{chartLines.length} planlanan seviye grafikte işaretli</span>
+              <span className="rounded bg-secondary px-1.5 py-0.5 text-xs text-slate-400">{chartLines.length} planlanan seviye grafikte işaretli</span>
             </div>
           )}
         </Panel>
@@ -2884,13 +2885,13 @@ function WizardForm({
 
           {/* entry status chips */}
           <div className="mt-3 flex flex-wrap gap-1.5">
-            <span className="rounded border border-border-strong bg-surface px-2 py-1 font-mono text-[10px] text-slate-300">
+            <span className="rounded border border-border-strong bg-surface px-2 py-1 font-mono text-xs text-slate-300">
               {describeTrigger(scMode, scPrice, scRef, scDropPct, scRsi, scDateTime)}
             </span>
-            {scMetNow === true && <span className="rounded bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-300">KOŞUL SAĞLANIR</span>}
-            {scMetNow === false && <span className="rounded bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-300">KOŞUL BEKLİYOR</span>}
-            {signalCfg && <span className="rounded bg-cyan-500/15 px-2 py-1 text-[10px] font-bold text-cyan-300">SİNYAL MOTORU AKTİF</span>}
-            {calcBusy && <span className="rounded bg-secondary px-2 py-1 text-[10px] text-slate-400">HESAPLANIYOR…</span>}
+            {scMetNow === true && <span className="rounded bg-emerald-500/15 px-2 py-1 text-xs font-bold text-emerald-300">KOŞUL SAĞLANIR</span>}
+            {scMetNow === false && <span className="rounded bg-amber-500/15 px-2 py-1 text-xs font-bold text-amber-300">KOŞUL BEKLİYOR</span>}
+            {signalCfg && <span className="rounded bg-cyan-500/15 px-2 py-1 text-xs font-bold text-cyan-300">SİNYAL MOTORU AKTİF</span>}
+            {calcBusy && <span className="rounded bg-secondary px-2 py-1 text-xs text-slate-400">HESAPLANIYOR…</span>}
           </div>
 
           {launchIssues.length > 0 && (
@@ -2968,7 +2969,7 @@ function WizardForm({
               )}
             </Tooltip>
             {!canLaunch && (
-              <p className="text-center text-[10px] text-slate-400">
+              <p className="text-center text-xs text-slate-400">
                   {needsAck && !riskAck
                   ? "Önce 6. bölümdeki onay kutusuyla riskleri onaylayın."
                   : !engineOnline
