@@ -1,5 +1,3 @@
-version: "3.8"
-
 # Faz 28 (P0-1 hardening — bağımsız denetim §3 P0-1):
 #  - Sabit secret fallback'leri KALDIRILDI: API/vault/session/UI secrets ayrı
 #    dcabot-secrets volume'unda kalıcıdır; eski data volume anahtarları ilk
@@ -11,6 +9,12 @@ version: "3.8"
 #  - DCA_PORTFOLIO_MAX_DAILY_LOSS_PCT KALDIRILDI: motor bu değişkeni
 #    TÜKETMİYORDU (bağımsız denetim P1-2) — aktifmiş gibi sunmak yerine
 #    gerçek portföy kesicisi ayrı iş olarak planlanır.
+#
+# UYARI (Denetim 2026-12-30): Compose, `${VAR:-}` değişkenlerini otomatik olarak proje
+# dizinindeki .env'den okur. Entry point boş olmayan env değerini kalıcı sıra yerine
+# tercih ettiği için, .env'de yer tutucu DCA_API_KEY/DCA_VAULT_KEY varsa `docker compose up`
+# bunları kaba enjekte eder. Yer tutucuları .env'de YORUM satırı yapın ya da
+# `docker compose --env-file <boş dosya> up -d` kullanın; sırların volume'da üretilmesine izin verin.
 
 services:
   dcabot:

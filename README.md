@@ -106,7 +106,7 @@ Dikkat: `deviation_pct` KESİR olarak yazılır (`0.005` = %0,5); `start_cash` p
 ├── docker-compose.yml               # Tek komutla orkestrasyon ve SQLite kalıcı veri hacmi
 ├── scripts/                         # Standalone postbuild, backup, yerel yönetim scriptleri
 ├── docs/BYBIT_RESEARCH.md           # Bybit v5 derin araştırma (canlı doğrulanmış)
-└── mini-services/dca-core/          # RUST KANTİTATİF MOTOR (Cargo workspace, 8 crate, 296 birim test)
+└── mini-services/dca-core/          # RUST KANTİTATİF MOTOR (Cargo workspace, 8 crate, 409 birim test)
     ├── crates/dca_math/             # M01–M21: Fraction 4096-bit + tüm normatif formüller
     ├── crates/dca_kernel/           # Bar, OrderIntent, SimulationStepper (tek olay çekirdeği)
     ├── crates/dca_risk/             # 8 Fail-Closed Gate saf fonksiyonları + portfolio daily loss cap
@@ -124,14 +124,16 @@ Dikkat: `deviation_pct` KESİR olarak yazılır (`0.005` = %0,5); `start_cash` p
 ```bash
 docker compose up -d
 ```
-Arayüz `http://localhost:3000`, motor `http://localhost:3002/api/health` ve Prometheus metrikleri `http://localhost:3002/metrics` adresinde anında aktif olur.
+> **Dikkat (denetim 2026-12-30):** Compose, `${VAR:-}` değişkenlerini proje dizinindeki `.env`'den otomatik okur. `.env`'de yer tutucu `DCA_API_KEY`/`DCA_VAULT_KEY` varsa bunlar kaba enjekte edilir ve entrypoint'in volume'da ürettiği sırların yerine geçer. Yer tutucuları `.env`'de yorum yapın ya da `docker compose --env-file <boş dosya> up -d` kullanın.
+
+Arayüz `http://localhost:3000`, motor `http://localhost:3002/api/health` ve Prometheus metrikleri `http://localhost:3002/metrics` adresinde anında aktif olur. (Motor portu kaba yayınlanmaz; motor yalnız konteyner içindeki UI proxy'si üzerinden erişilir.)
 
 Docker dağıtımında SQLite verisi `dcabot-data`, API/vault/oturum imza anahtarları ve otomatik UI parolası `dcabot-secrets` adlı ayrı volume'da saklanır. Otomatik UI parolası loglara yazılmaz; yerel yönetici parolayı `docker exec dcabot-terminal cat /app/secrets/.ui_password` ile okuyabilir. Harici secret mount kullanırken `DCA_API_KEY_FILE`, `ENGINE_API_KEY_FILE`, `DCA_VAULT_KEY_FILE`, `DCA_SESSION_SECRET_FILE` veya `DCA_UI_PASSWORD_FILE` değişkenini container içindeki dosya yoluna ayarlayın; dosya eksik/boşsa container güvenli biçimde başlamaz. Yedeklemede iki volume'u birlikte koruyun: secrets volume'u kaybolursa UI oturumları geçersizleşir, vault volume'u kaybolursa SQLite içindeki şifreli borsa anahtarları çözülemez. Eski kurulumlardaki `/app/data/.api_key` ve `.vault_key` dosyaları ilk açılışta doğrulanarak secrets volume'una taşınır; eski volume izinleri silmeye engel olursa dosyanın içeriği temizlenir.
 
 ### B. Yerel Geliştirme (Windows / Linux / macOS)
 
 ```bash
-# Motor testlerini çalıştır (296 test)
+# Motor testlerini çalıştır (409 test)
 cargo test --manifest-path mini-services/dca-core/Cargo.toml
 
 # Motoru başlat (Port 3002)
@@ -162,7 +164,7 @@ Port sabit: **3002** (Motor) ve **3000** (Next.js UI). UI tüm motor çağrılar
 | M20 | SL–merdiven çakışma dedektörü: `SL_trig(A_k) ≥ P_{k+1}` ulaşılır | 2 |
 | M21 | NYSE tatil takvimi (Meeus/Jones/Butcher Paskalya), EDT/EST, 23:00–22:00 UTC emtia, borç faizi N·r/360 | 5 |
 
-**Toplam: 296 birim test (8 crate) — hepsi yeşil.** Float tipi yalnızca raporlama sınırında (Sharpe display) kullanılır.
+**Toplam: 409 birim test (8 crate) — hepsi yeşil.** Para/fiyat/miktar/ücret/PnL matematiği (`dca_math`, `dca_kernel`, `dca_strategy`) tamamen `Fraction` üzerindedir; `f64` yalnızca raporlama/tahmin sınırlarında kullanılır (`dca_signals` indikatörleri, `risk.rs` VaR/CVaR "tahmin" etiketli değerleri, Sharpe display).
 
 ## 5. 8 Fail-Closed Risk Kapısı
 

@@ -2,46 +2,78 @@
 # Dış doğrulama raporu (DENETIM_RAPORU_FAZ20_DOGRULAMA.md §8) bu bosun
 # ortamda derleme/test yapılamadığı için iddiaları "doğrulanamadı"
 # etiketlemişti; bu iş her push'ta kapıları gerçekten çalıştırır.
+#
+# CI taraması 2026-12-07 (son koşudan 24 gün sonra, 22 koşu / 5 başarısız):
+#  - `push` yalnız master'ı tetikliyordu: konu dallarındaki 14 commit hiç
+#    koşmadı. Artık her dal push'u + PR + elle tetikleme koşuyor.
+#  - Rust toolchain'i kayan "stable" idi (Docker imajı ayrı bir kayan sürüm
+#    derliyordu; 2026-11-12'de builder 1.85 kalmıştı). Tek doğruluk kaynağı
+#    artık mini-services/dca-core/rust-toolchain.toml.
+#  - Docker job'ı paths-filter'a bağlıydı ve her PR'da izin hatasıyla düşüyordu
+#    ("Resource not accessible by integration"): filtre kaldırıldı. Üretim
+#    derlemesinin (`next build` + Rust release) tek kanıtı bu job — her koşuda
+#    çalışır.
 name: ci
 
 on:
   push:
-    branches: [master]
+    branches: ['**']
   pull_request:
+  workflow_dispatch:
+
+# Aynı dal/event üzerinde yeni koşu eskisini iptal eder. push ile PR koşuları
+# ayrı gruptadır: birbirini iptal eden koşular zorunlu kontrol olarak
+# "cancelled" kalmasın.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# En az ayrıcalık: hiçbir job depoya yazmaz.
+permissions:
+  contents: read
 
 jobs:
   engine:
     name: Engine (cargo)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: mini-services/dca-core
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+      - uses: actions/checkout@v7
+      # rust-toolchain.toml sürümü, profili ve bileşenleri (clippy) belirler.
+      - name: rustup (rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          rustc --version
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: mini-services/dca-core
+      # --no-fail-fast: ilk kırmızı crate'te durma, tüm test hedeflerini koş.
+      # (2026-11-12'de bir hata 324 testin 302'sinin koşmasını engellemişti.)
       - name: cargo test (workspace)
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
       # Faz 21 (CI): clippy advisory — ~100 teknik uyarı temizliği borç olarak
       # raporlandı (Faz 21 tablosu); -D warnings hedefi sonraki faz. İşlevsel
       # kanıt (test) zorunlu kapı olarak kalır.
       - name: cargo clippy (advisory)
         continue-on-error: true
-        run: cargo clippy --workspace --all-targets
+        run: cargo clippy --workspace --all-targets --locked
   ui:
     name: UI (tsc + eslint)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Üretim ve geliştirme bağımlılıkları: tüm bilinen önem seviyeleri kapı.
+      - name: npm audit (all dependencies)
+        run: npm audit --audit-level=low
       # Faz 22 (N-13): P0-9 geri-gelme tuzağına karşı negatif test — anahtarın
       # istemci kodunda env okuması ASLA dönmemeli (yalnız sunucu dosyaları).
       - name: guard — no NEXT_PUBLIC_ENGINE_API_KEY reads in client code
@@ -50,37 +82,33 @@ jobs:
             echo "::error::NEXT_PUBLIC_* env okuması istemci kodunda — P0-9 regresyonu (yalnız NEXT_PUBLIC_ENGINE_PORT serbest)"
             exit 1
           fi
+      # Harici servis gerektirmeyen saf birim testleri (oturum anahtarı
+      # sözleşmesi + arama katlaması + alt çubuk borsa durumu; özellik testleri).
+      # tests/engine_contract.mjs ise motor + UI ayakta ister; bu job'a değil.
+      - name: unit tests (auth session, search fold)
+        run: npm run test:unit
       - name: tsc --noEmit
         run: npx tsc --noEmit --incremental false
+      - name: Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: UI regression (desktop + mobile + tablet)
+        run: npm run test:e2e
       - name: eslint
-        run: npx eslint src --quiet
+        run: npx eslint . --quiet
 
   # Faz 28 (P1-8 — bağımsız denetim): P0-1 compose hardening + P1-5/6 Docker
   # değişiklikleri CI'da kanıtla — imaj DERLEBİLİR ve koşum dosyaları non-root
-  # kullanıcıya ait olmalı. Build süresi uzun olduğundan bu job koşullu
-  # çalışır: Dockerfile/.dockerignore/compose/entrypoint değiştiğinde.
+  # kullanıcıya ait olmalı. `next build` başka hiçbir CI adımında koşmadığı
+  # için bu job her koşuda çalışır (süre ~4 dk).
   docker:
-    name: Docker image + npm audit
+    name: Docker image
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
-        id: changes
-        with:
-          filters: |
-            docker:
-              - 'Dockerfile'
-              - '.dockerignore'
-              - 'docker-compose.yml'
-              - 'scripts/docker-entrypoint.sh'
-      - name: npm audit (prod deps, high+)
-        if: ${{ steps.changes.outputs.docker == 'true' }}
-        run: npm audit --omit=dev --audit-level=high
+      - uses: actions/checkout@v7
       - name: docker build (multi-stage kanıt)
-        if: ${{ steps.changes.outputs.docker == 'true' }}
         run: docker build -t dcabot:ci .
       - name: runner non-root doğrulaması
-        if: ${{ steps.changes.outputs.docker == 'true' }}
         run: |
           ID=$(docker run --rm --entrypoint id dcabot:ci)
           echo "$ID"

@@ -6,10 +6,13 @@
 # ==========================================
 
 # --- Stage 1: Rust Engine ---
-# Faz 28 (CI-kanıt): rust:1.85'te uuid 1.28 (rustc >= 1.89) ve icu 2.x
-# (>= 1.88) derlenemez — builder, workspace'in derlendiği güncel stable'ı
-# izler. "slim-bookworm" sürüm etiketi güncel stable rust'a gider.
-FROM rust:slim-bookworm AS rust-builder
+# Builder'ın rustc sürümü mini-services/dca-core/rust-toolchain.toml ile aynı
+# olmalı (CI'ın test ettiği derleyici budur). Geçmiş: sabit rust:1.85 eski
+# kalmıştı (uuid 1.28 >= 1.89, icu 2.x >= 1.88 ister) ve `docker build` kırıldı;
+# ardından "slim-bookworm" kayan etiketine geçildi — o da her derlemede başka
+# bir stable çekebiliyordu. Etiket burada açıkça sabitlenir; toolchain'i
+# yükseltmek için rust-toolchain.toml ve bu satır birlikte değişir.
+FROM rust:1.99.1-slim-bookworm AS rust-builder
 WORKDIR /build
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -22,7 +25,27 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY mini-services/dca-core /build/mini-services/dca-core
 WORKDIR /build/mini-services/dca-core
-RUN cargo build --release --bin dca_server
+
+# Derleyici bu imajın etiketiyle sabitlenir; rust-toolchain.toml yok sayılır.
+# Aksi halde rustup her derlemede kanalı ağdan senkronlar ve builder'da
+# gereksiz clippy bileşenini indirir. (Yalnız linux/amd64 hedefi.)
+ENV RUSTUP_TOOLCHAIN=1.99.1-x86_64-unknown-linux-gnu
+
+# Kilit: imajın gerçek rustc sürümü rust-toolchain.toml ile aynı olmalı.
+# Toolchain yükseltilip bu dosyadaki etiket unutulursa derleme burada açıkça
+# kırılır (yoksa CI'ın test ettiği derleyici ile imajın derlediği derleyici
+# ayrışır). Sürüm proxy üzerinden değil kurulu toolchain'in ikilisinden
+# okunur: RUSTUP_TOOLCHAIN olmadan rustup toml'u okur ve eksik sürümü
+# kendiliğinden indirirdi — kilit o zaman sahte "eşleşti" verirdi (ölçüldü).
+RUN ACTUAL_RUSTC="$(rustup run "${RUSTUP_TOOLCHAIN}" rustc --version | awk '{print $2}')" \
+    && TOML_CHANNEL="$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)" \
+    && echo "image rustc=${ACTUAL_RUSTC} rust-toolchain.toml=${TOML_CHANNEL}" \
+    && { [ "${ACTUAL_RUSTC}" = "${TOML_CHANNEL}" ] \
+         || { echo "ERROR: Dockerfile Rust surumu (${ACTUAL_RUSTC}) ile rust-toolchain.toml (${TOML_CHANNEL}) uyusmuyor"; exit 1; }; }
+
+# --locked: imaj CI'ın sınadığı Cargo.lock çözümüyle derlenir; derleme sırasında
+# bağımlılık çözümü sessizce değişemez.
+RUN cargo build --release --locked --bin dca_server
 
 # --- Stage 2: Next.js Web UI ---
 FROM node:22-bookworm-slim AS node-builder
@@ -49,7 +72,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Faz 28 (P1-6): non-root — uygulama ayrıcalıksız kullanıcıyla koşar.
-RUN groupadd -r -g 10001 dca && useradd -r -m -u 10001 -g dca dca
+# Denetim 2026-12-30: `-r` (sistem hesabı) uid 10001 > SYS_UID_MAX(999) ile uyarı veriyordu;
+# uid/gid 10001 korunur (CI `uid=10001(dca)` doğrulaması), kabuk nologin.
+RUN groupadd -g 10001 dca && useradd -m -u 10001 -g dca -s /usr/sbin/nologin dca
 
 ENV NODE_ENV=production
 ENV DCA_LOCAL_RUN=0
