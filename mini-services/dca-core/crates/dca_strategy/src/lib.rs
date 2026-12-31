@@ -308,6 +308,11 @@ pub struct EngineSnapshot {
     pub safety_triggered: usize,
     pub realized_gross: String,
     pub cumulative_funding: String,
+    /// Faz 29 (denetim 2026-11-28): motorun kendi defterinden kümülatif
+    /// komisyon (yalnız onu tutan motorlar doldurur — şu an Grid). DCA/Hedge
+    /// bacaklarında komisyon kernel stepper'dadır; alan yok sayılır.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cumulative_fees: Option<String>,
     pub deals_closed: usize,
     pub wins: usize,
     pub losses: usize,

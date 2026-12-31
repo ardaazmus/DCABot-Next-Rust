@@ -15,6 +15,10 @@ use std::sync::Arc;
 
 use crate::state::{now_ms, AppState};
 
+/// Kapanış emrinin rolü tanınmadığında ya da neden hiç kaydedilmediğinde
+/// kullanılan tek "bilinmiyor" değeri (hem strateji hem ayrıştırıcı bunu üretir).
+const UNKNOWN_EXIT_REASON: &str = "CLOSE";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClosedDeal {
@@ -136,7 +140,7 @@ fn parse_closed_deal_message(
         .split_whitespace()
         .find_map(|token| token.strip_prefix("reason="))
         .filter(|reason| matches!(*reason, "TP" | "SL" | "LIQUIDATION" | "MANUAL" | "TRAIL" | "CLOSE"))
-        .unwrap_or("CLOSE")
+        .unwrap_or(UNKNOWN_EXIT_REASON)
         .to_string();
 
     ClosedDeal {
@@ -198,13 +202,23 @@ pub fn fetch_all_closed_deals(conn: &rusqlite::Connection) -> Result<Vec<ClosedD
         let (id, bot_id, msg, ts) = row;
         event_deals.push(parse_closed_deal_message(id, &bot_id, &msg, ts, &bot_map));
     }
+    // Etkin bir çıkış nedeni taşıyan olay kayıtları, neden kolonu boş kalan
+    // eski defter satırları için yedektir (anahtar: bot + deal numarası).
+    let event_reasons: HashMap<(String, i64), String> = event_deals
+        .iter()
+        .filter_map(|deal| {
+            let number = deal.deal_no?;
+            (deal.reason != UNKNOWN_EXIT_REASON)
+                .then(|| ((deal.bot_id.clone(), number), deal.reason.clone()))
+        })
+        .collect();
 
     // 3. Load the durable ledger. It is authoritative when it carries the
     // same bot/deal number as an event; the event remains a fallback for old
     // databases written before the deals table was introduced.
     let mut table_deals = Vec::new();
     if let Ok(mut d_stmt) = conn.prepare(
-        "SELECT id, bot_id, deal_no, gross_pnl, fees, funding, closed_ts FROM deals WHERE closed_ts > 0 ORDER BY closed_ts DESC",
+        "SELECT id, bot_id, deal_no, gross_pnl, fees, funding, closed_ts, reason FROM deals WHERE closed_ts > 0 ORDER BY closed_ts DESC",
     ) {
         let d_rows = d_stmt.query_map([], |r| {
             Ok((
@@ -215,11 +229,12 @@ pub fn fetch_all_closed_deals(conn: &rusqlite::Connection) -> Result<Vec<ClosedD
                 r.get::<_, Option<String>>(4)?.unwrap_or_default(),
                 r.get::<_, Option<String>>(5)?.unwrap_or_default(),
                 r.get::<_, i64>(6)?,
+                r.get::<_, Option<String>>(7)?,
             ))
         });
         if let Ok(rows) = d_rows {
             for row in rows.flatten() {
-                let (id, bot_id, deal_no, gross_str, fees_str, funding_str, ts) = row;
+                let (id, bot_id, deal_no, gross_str, fees_str, funding_str, ts, stored_reason) = row;
                 let gross = gross_str.parse::<f64>().ok().filter(|v| v.is_finite()).unwrap_or(0.0);
                 let fees = fees_str.parse::<f64>().ok().filter(|v| v.is_finite()).unwrap_or(0.0);
                 let funding = funding_str.parse::<f64>().ok().filter(|v| v.is_finite()).unwrap_or(0.0);
@@ -227,6 +242,15 @@ pub fn fetch_all_closed_deals(conn: &rusqlite::Connection) -> Result<Vec<ClosedD
                 let meta = bot_map.get(&bot_id);
                 let dt = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ts)
                     .unwrap_or_else(chrono::Utc::now);
+                // Neden önceliği: defterdeki kayıt → eşleşen olay kaydı → bilinmiyor.
+                let reason = stored_reason
+                    .filter(|reason| !reason.trim().is_empty())
+                    .or_else(|| {
+                        deal_no.and_then(|number| {
+                            event_reasons.get(&(bot_id.clone(), number)).cloned()
+                        })
+                    })
+                    .unwrap_or_else(|| UNKNOWN_EXIT_REASON.to_string());
                 table_deals.push(ClosedDeal {
                     id: format!("deal-tbl-{id}"),
                     deal_no,
@@ -245,7 +269,7 @@ pub fn fetch_all_closed_deals(conn: &rusqlite::Connection) -> Result<Vec<ClosedD
                     wins: if net > 0.0 { 1 } else { 0 },
                     losses: if net <= 0.0 { 1 } else { 0 },
                     result: if net > 0.0 { "WIN".to_string() } else { "LOSS".to_string() },
-                    reason: "CLOSE".to_string(),
+                    reason,
                 });
             }
         }
@@ -291,10 +315,11 @@ pub(crate) fn insert_closed_deal_once(
     funding: &str,
     net_pnl: &str,
     safety_triggered: usize,
+    reason: &str,
 ) -> Result<bool, rusqlite::Error> {
     let inserted = conn.execute(
-        "INSERT INTO deals(bot_id, deal_no, opened_ts, closed_ts, gross_pnl, fees, funding, net_pnl, safety_triggered, status)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'CLOSED'
+        "INSERT INTO deals(bot_id, deal_no, opened_ts, closed_ts, gross_pnl, fees, funding, net_pnl, safety_triggered, status, reason)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'CLOSED', ?10
          WHERE NOT EXISTS (SELECT 1 FROM deals WHERE bot_id=?1 AND deal_no=?2)",
         rusqlite::params![
             bot_id,
@@ -305,7 +330,8 @@ pub(crate) fn insert_closed_deal_once(
             fees,
             funding,
             net_pnl,
-            safety_triggered as i64
+            safety_triggered as i64,
+            reason
         ],
     )?;
     Ok(inserted > 0)
@@ -377,6 +403,36 @@ fn profit_factor_from_net_values(values: impl IntoIterator<Item = f64>) -> f64 {
     } else {
         0.0
     }
+}
+
+/// Net sonuçların kâr/zarar dökümü. `wins`/`losses` yerleşik tanımı izler: net > 0
+/// kârlı, gerisi (sıfır dahil) zararlı. UI'nin "neden" satırı ortalama kâr ↔
+/// ortalama zarar oranını buradan alır — kazanma oranı yüksek olduğu hâlde zararda
+/// görünen bir özet yalnız bu iki sayıyla açıklanabilir (UIX inceleme 2026-12-08).
+#[derive(Debug, Default, PartialEq)]
+struct NetOutcome {
+    total: f64,
+    wins: usize,
+    losses: usize,
+    /// Kârlı işlemlerin net toplamı.
+    gross_profit: f64,
+    /// Zararlı işlemlerin net toplamının mutlak değeri (sıfır net katmaz).
+    gross_loss: f64,
+}
+
+fn net_outcome(values: impl IntoIterator<Item = f64>) -> NetOutcome {
+    let mut out = NetOutcome::default();
+    for value in values {
+        out.total += value;
+        if value > 0.0 {
+            out.wins += 1;
+            out.gross_profit += value;
+        } else {
+            out.losses += 1;
+            out.gross_loss += value.abs();
+        }
+    }
+    out
 }
 
 fn deal_cutoff_ts(days: Option<i64>, now: i64) -> Option<i64> {
@@ -455,24 +511,24 @@ pub async fn list_deals(
         .collect();
 
     let total = filtered.len();
-    let mut total_net_pnl = 0.0f64;
     let mut total_gross_pnl = 0.0f64;
     let mut total_fees = 0.0f64;
     let mut total_funding = 0.0f64;
-    let mut wins = 0usize;
-    let mut losses = 0usize;
 
     for d in &filtered {
-        total_net_pnl += d.net_pnl;
         total_gross_pnl += d.gross_pnl;
         total_fees += d.fees;
         total_funding += d.funding;
-        if d.net_pnl > 0.0 {
-            wins += 1;
-        } else {
-            losses += 1;
-        }
     }
+
+    // Net döküm (toplam, adetler, brüt kâr/zarar): özetin "neden" satırı bunu okur.
+    let NetOutcome {
+        total: total_net_pnl,
+        wins,
+        losses,
+        gross_profit,
+        gross_loss,
+    } = net_outcome(filtered.iter().map(|d| d.net_pnl));
 
     let win_rate = if total > 0 {
         (wins as f64 / total as f64) * 100.0
@@ -481,6 +537,19 @@ pub async fn list_deals(
     };
 
     let profit_factor = profit_factor_from_net_values(filtered.iter().map(|d| d.net_pnl));
+
+    // Zararlı işlem ortalaması, sergilenen L adedine bölünür: "L × ort. zarar"
+    // toplam zararı tam verir (sıfır net işlemler zararlı sayılır).
+    let avg_win = if wins > 0 {
+        (gross_profit / wins as f64 * 100.0).round() / 100.0
+    } else {
+        0.0
+    };
+    let avg_loss = if losses > 0 {
+        (gross_loss / losses as f64 * 100.0).round() / 100.0
+    } else {
+        0.0
+    };
 
     let avg_deal_profit = if total > 0 {
         ((total_net_pnl / total as f64) * 100.0).round() / 100.0
@@ -502,7 +571,11 @@ pub async fn list_deals(
             "losses": losses,
             "winRate": (win_rate * 100.0).round() / 100.0,
             "profitFactor": profit_factor,
-            "avgDealProfit": avg_deal_profit
+            "avgDealProfit": avg_deal_profit,
+            "grossProfit": (gross_profit * 100.0).round() / 100.0,
+            "grossLoss": (gross_loss * 100.0).round() / 100.0,
+            "avgWin": avg_win,
+            "avgLoss": avg_loss
         }
     })))
 }
@@ -758,7 +831,7 @@ mod tests {
         conn.execute_batch(
             "CREATE TABLE bots(id TEXT PRIMARY KEY, name TEXT, symbol TEXT, venue TEXT, kind TEXT);
              CREATE TABLE events(id INTEGER PRIMARY KEY, bot_id TEXT, message TEXT, ts INTEGER);
-             CREATE TABLE deals(id INTEGER PRIMARY KEY, bot_id TEXT, deal_no INTEGER, opened_ts INTEGER, gross_pnl TEXT, fees TEXT, funding TEXT, net_pnl TEXT, safety_triggered INTEGER, status TEXT, closed_ts INTEGER);
+             CREATE TABLE deals(id INTEGER PRIMARY KEY, bot_id TEXT, deal_no INTEGER, opened_ts INTEGER, gross_pnl TEXT, fees TEXT, funding TEXT, net_pnl TEXT, safety_triggered INTEGER, status TEXT, closed_ts INTEGER, reason TEXT);
              INSERT INTO bots(id, name, symbol, venue, kind) VALUES('bot-1', 'Paper bot', 'BTCUSDT', 'BYBIT', 'DCA');",
         )
         .unwrap();
@@ -784,6 +857,8 @@ mod tests {
         assert_eq!(deals[0].id, "deal-tbl-1");
         assert_eq!(deals[0].deal_no, Some(7));
         assert_eq!(deals[0].closed_ts, 1000);
+        // Defter satırında neden yok: eşleşen olay kaydından geri kazanılır.
+        assert_eq!(deals[0].reason, "TP");
     }
 
     #[test]
@@ -827,11 +902,11 @@ mod tests {
     fn durable_deal_insert_is_idempotent_by_bot_and_deal_number() {
         let conn = ledger_test_connection();
         let inserted = insert_closed_deal_once(
-            &conn, "bot-1", 7, 900, 1000, "1", "0.1", "0", "0.9", 0,
+            &conn, "bot-1", 7, 900, 1000, "1", "0.1", "0", "0.9", 0, "TP",
         )
         .unwrap();
         let duplicate = insert_closed_deal_once(
-            &conn, "bot-1", 7, 900, 1000, "1", "0.1", "0", "0.9", 0,
+            &conn, "bot-1", 7, 900, 1000, "1", "0.1", "0", "0.9", 0, "TP",
         )
         .unwrap();
         assert!(inserted);
@@ -842,10 +917,164 @@ mod tests {
         assert_eq!(count, 1);
     }
 
+    /// Deftere doğrudan satır ekler; `reason` None ise kolon NULL kalır
+    /// (neden kolonu eklenmeden yazılmış eski kayıtların hâli).
+    fn insert_durable_deal(conn: &rusqlite::Connection, deal_no: i64, reason: Option<&str>) {
+        conn.execute(
+            "INSERT INTO deals(bot_id, deal_no, opened_ts, closed_ts, gross_pnl, fees, funding, net_pnl, safety_triggered, status, reason)
+             VALUES('bot-1', ?1, 0, 1000, '1', '0.1', '0', '0.9', 0, 'CLOSED', ?2)",
+            rusqlite::params![deal_no, reason],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn durable_ledger_keeps_the_exit_reason() {
+        // Regresyon: kalıcı defter satırı olay kaydını bastığında neden "CLOSE"a düşüyordu.
+        for reason in ["TP", "SL", "TRAIL", "MANUAL", "LIQUIDATION"] {
+            let conn = ledger_test_connection();
+            conn.execute(
+                "INSERT INTO events(id, bot_id, message, ts) VALUES(1, 'bot-1', ?1, 9999999)",
+                [format!("deal closed deal_no=7 closed_ts=1000 gross=1 fees=0.1 funding=0 net=0.9 reason={reason} wins=1 losses=0")],
+            )
+            .unwrap();
+            assert!(insert_closed_deal_once(
+                &conn, "bot-1", 7, 0, 1000, "1", "0.1", "0", "0.9", 0, reason,
+            )
+            .unwrap());
+
+            let deals = fetch_all_closed_deals(&conn).unwrap();
+            assert_eq!(deals.len(), 1);
+            assert_eq!(deals[0].id, "deal-tbl-1");
+            assert_eq!(deals[0].reason, reason);
+        }
+    }
+
+    #[test]
+    fn legacy_durable_row_recovers_its_exit_reason_from_the_event() {
+        let conn = ledger_test_connection();
+        conn.execute(
+            "INSERT INTO events(id, bot_id, message, ts) VALUES(1, 'bot-1', ?1, 9999999)",
+            ["deal closed deal_no=7 closed_ts=1000 gross=1 fees=0.1 funding=0 net=0.9 reason=SL wins=0 losses=1"],
+        )
+        .unwrap();
+        insert_durable_deal(&conn, 7, None);
+
+        let deals = fetch_all_closed_deals(&conn).unwrap();
+        assert_eq!(deals.len(), 1);
+        assert_eq!(deals[0].reason, "SL");
+    }
+
+    /// Özellik: sonuç her zaman bilinen en özel nedendir — defterde kayıt varsa
+    /// o, yoksa eşleşen olayın etkin nedeni, o da yoksa "CLOSE". Tüm
+    /// (defterdeki neden × olay nedeni × olayın aynı deal'e aitliği) kombinasyonları
+    /// taranır; olay asla defterdeki kaydın üstüne yazmaz.
+    #[test]
+    fn exit_reason_resolves_to_the_most_specific_known_value() {
+        let reasons = [
+            "TP",
+            "SL",
+            "LIQUIDATION",
+            "MANUAL",
+            "TRAIL",
+            UNKNOWN_EXIT_REASON,
+        ];
+        for stored in reasons.into_iter().map(Some).chain(std::iter::once(None)) {
+            for event in reasons {
+                for same_deal in [true, false] {
+                    let conn = ledger_test_connection();
+                    let event_deal_no = if same_deal { 7 } else { 8 };
+                    conn.execute(
+                        "INSERT INTO events(id, bot_id, message, ts) VALUES(1, 'bot-1', ?1, 9999999)",
+                        [format!(
+                            "deal closed deal_no={event_deal_no} closed_ts=1000 gross=1 fees=0.1 funding=0 net=0.9 reason={event} wins=1 losses=0"
+                        )],
+                    )
+                    .unwrap();
+                    insert_durable_deal(&conn, 7, stored);
+
+                    let resolved = fetch_all_closed_deals(&conn)
+                        .unwrap()
+                        .into_iter()
+                        .find(|deal| deal.id == "deal-tbl-1")
+                        .unwrap()
+                        .reason;
+                    let expected = stored.unwrap_or(match same_deal {
+                        true if event != UNKNOWN_EXIT_REASON => event,
+                        _ => UNKNOWN_EXIT_REASON,
+                    });
+                    assert_eq!(
+                        resolved, expected,
+                        "stored={stored:?} event={event} same_deal={same_deal}"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn profit_factor_uses_each_trade_net_result_not_daily_net_totals() {
         let factor = profit_factor_from_net_values([10.0, -9.0, -5.0]);
         assert_eq!(factor, 0.71);
+    }
+
+    #[test]
+    fn net_outcome_splits_wins_and_losses() {
+        // Regresyon: özet yalnız kazanma oranını veriyordu; "%90 kârlı ama zararda"
+        // görünümünü açıklayacak ortalama kâr / ortalama zarar yoktu.
+        let out = net_outcome([10.0, -50.0, 0.0, 3.5]);
+        assert_eq!(out.wins, 2);
+        assert_eq!(out.losses, 2);
+        assert_eq!(out.gross_profit, 13.5);
+        assert_eq!(out.gross_loss, 50.0);
+        assert!((out.total - -36.5).abs() < 1e-9);
+        assert_eq!(net_outcome([0.0; 0]), NetOutcome::default());
+        // Sıfır net: kâr da zarar da ekmez, adet zararlıya yazılır (yerleşik tanım).
+        let flat = net_outcome([0.0, 7.0]);
+        assert_eq!((flat.wins, flat.losses, flat.gross_loss), (1, 1, 0.0));
+    }
+
+    /// Özellik: herhangi bir net sonuç dizisinde toplam = brüt kâr − brüt zarar,
+    /// adetler eleman sayısını verir ve profit factor aynı diziden türeyen brüt
+    /// oranla birebir uyumludur.
+    #[test]
+    fn net_outcome_is_internally_consistent_for_any_input() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for _ in 0..2_000 {
+            let len = (next() % 12) as usize;
+            let values: Vec<f64> = (0..len)
+                .map(|_| ((next() % 20_001) as f64 - 10_000.0) / 37.0)
+                .collect();
+            let out = net_outcome(values.iter().copied());
+            assert_eq!(out.wins + out.losses, len, "{values:?}");
+            assert!(
+                (out.total - (out.gross_profit - out.gross_loss)).abs() < 1e-6,
+                "{values:?}"
+            );
+            let ratio = if out.gross_loss > 0.0 {
+                out.gross_profit / out.gross_loss
+            } else if out.gross_profit > 0.0 {
+                f64::INFINITY
+            } else {
+                0.0
+            };
+            let expected = if ratio > 99.99 {
+                99.99
+            } else {
+                (ratio * 100.0).round() / 100.0
+            };
+            assert_eq!(
+                profit_factor_from_net_values(values.iter().copied()),
+                expected,
+                "{values:?}"
+            );
+        }
     }
 
     #[test]

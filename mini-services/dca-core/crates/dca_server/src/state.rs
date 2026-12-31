@@ -349,11 +349,29 @@ pub enum IntentOutcome {
     GateBlocked {
         id: String,
         reason: String,
+        /// Faz 29: reddedilen emrin rolü (strateji fazı/sayaç geri alımı için).
+        role: String,
     },
+    /// Emir borsaya KESİN yerleşmedi (iş mantığı reddi / kapı). Faz 29
+    /// (denetim 2026-11-28): `side`/`qty`/`role` taşınır — kapanış emri
+    /// reddedildiğinde motor stratejiye "TP'in yok" diyebilsin.
     PlaceFailed {
         id: String,
         err: String,
         is_close: bool,
+        side: dca_math::Side,
+        qty: Fraction,
+        role: String,
+    },
+    /// Faz 29: emir isteği yanıt alınamadan başarısız oldu VE venue sorgusu
+    /// da sonucu doğrulayamadı — emir yerleşmiş OLABİLİR. Yeniden denemek
+    /// çift emir üretir; motor bu durumda fazı geri almaz, botu FROZEN yapar.
+    PlaceUnknown {
+        id: String,
+        err: String,
+        side: dca_math::Side,
+        qty: Fraction,
+        role: String,
     },
     Cancelled {
         cancelled: Vec<String>,

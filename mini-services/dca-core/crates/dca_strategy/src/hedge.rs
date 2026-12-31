@@ -165,6 +165,54 @@ impl HedgeEngine {
         acts
     }
 
+    /// Faz 29 (denetim 2026-11-28): motor bir bacağın BASE emrini yerleştirmeden
+    /// reddetti. Ana bacak `Idle`'a döner. Koruma (protective) bacağı
+    /// `BasePending`'e kilitli kalamaz — bacak SIFIRLANIR (`hedge = None`,
+    /// faz `MainOnly`) ki düşüş sürerken spawn yeniden değerlendirilebilsin;
+    /// dual bacak ise `Idle`'a döner ve kendi `on_bar`'ı yeniden dener.
+    pub fn note_base_order_unplaced_leg(&mut self, is_hedge_leg: bool) -> bool {
+        if !is_hedge_leg {
+            return self.main.note_base_order_unplaced();
+        }
+        let protective = self.cfg.kind == StrategyKind::HedgeProtective;
+        let Some(h) = self.hedge.as_mut() else { return false };
+        let changed = h.note_base_order_unplaced();
+        if changed && protective {
+            self.hedge = None;
+            self.phase = HedgePhase::MainOnly;
+            self.push_event(
+                "HEDGE SPAWN ROLLED BACK: koruma bacağının base emri yerleştirilmedi — spawn yeniden değerlendirilecek"
+                    .into(),
+            );
+        }
+        changed
+    }
+
+    /// Faz 29: bir bacağın SAFETY emri yerleştirilmedi → sayaç + imleç geri.
+    pub fn note_safety_order_unplaced_leg(&mut self, is_hedge_leg: bool) -> bool {
+        match (is_hedge_leg, self.hedge.as_mut()) {
+            (true, Some(h)) => h.note_safety_order_unplaced(),
+            _ => self.main.note_safety_order_unplaced(),
+        }
+    }
+
+    /// Faz 29: bir bacağın tahtadaki TÜM safety emirleri iptal edildi.
+    pub fn note_all_safety_cancelled_leg(&mut self, is_hedge_leg: bool) -> bool {
+        match (is_hedge_leg, self.hedge.as_mut()) {
+            (true, Some(h)) => h.note_all_safety_cancelled(),
+            _ => self.main.note_all_safety_cancelled(),
+        }
+    }
+
+    /// Faz 29: TP emri borsaya kabul edilmedi / venue'da yok — emir kimliğinin
+    /// taşındığı bacağın `resting_tp` kaydı düşülür (her iki bacağa sorulur;
+    /// kimlik eşleşmeyen bacak dokunulmaz).
+    pub fn forget_resting_tp(&mut self, order_id: &str) -> bool {
+        let main_forgot = self.main.forget_resting_tp(order_id);
+        let hedge_forgot = self.hedge.as_mut().is_some_and(|h| h.forget_resting_tp(order_id));
+        main_forgot || hedge_forgot
+    }
+
     /// Current deal PnL of one leg: realized + unrealized gross less actual
     /// deal fees and funding (zero-float; based on the leg's own WAC mirror).
     fn leg_pnl(&self, leg: &DcaEngine, mark: &Fraction) -> Fraction {
@@ -235,6 +283,15 @@ impl HedgeEngine {
         let seq = h.next_seq();
         let id = format!("{}-hedge-{}", self.bot_id, seq);
         h.phase = crate::dca::DcaPhase::BasePending;
+        // Faz 29 (denetim 2026-11-28): koruma bacağı `try_open_deal`'ı atlar ve
+        // doğrudan BasePending'e konur — deal defteri alanları burada açılır.
+        // Eski kod `deal_seq`'i 0 bırakıyordu: her koruma kapanışı deal_no=0
+        // ile kalıcı deftere gidiyor, INSERT OR IGNORE ikinciyi "yinelenen"
+        // sayıp atıyordu (kalıcı deals defterinde yalnız ilk koruma görünürdü).
+        h.deal_seq = 1;
+        h.deal_opened_ts = 0;
+        h.funding_deal = Fraction::zero();
+        h.deal_fees = Fraction::zero();
         self.hedge = Some(h);
         self.phase = HedgePhase::HedgeActive;
         self.spawn_count += 1;
@@ -646,5 +703,126 @@ mod hedge_tests {
         assert_eq!(h4.mode, "PROTECTIVE");
         assert!(h4.hedge_leg.is_none(), "spawn öncesi hedge bacağı yok");
         assert_eq!(h4.spawn_count, 0);
+    }
+
+    /// Faz 29 (denetim 2026-11-28): koruma bacağının base emri motor tarafından
+    /// yerleştirilmediğinde bacak sıfırlanır ve spawn yeniden değerlendirilir.
+    /// Eski davranışta geri alma yalnız ANA bacağı düzeltiyordu → koruma bacağı
+    /// BasePending'de sonsuza kadar kilitli, bir daha hiç tetiklenmiyordu.
+    #[test]
+    fn protective_leg_base_rejection_clears_leg_and_respawns() {
+        let mut cfg = hedge_cfg(StrategyKind::HedgeProtective, "0.5", "1000000");
+        cfg.hedge_drawdown_trigger_pct = "6".into();
+        let mut e = HedgeEngine::new("hr1", cfg, Instrument::default()).expect("engine");
+        let b1 = bar(1, "100");
+        let acts1 = e.process_bar(&ctx(&b1, Fraction::from_u64(100)));
+        let long_id = base_order_id(&acts1, dca_math::Side::Buy);
+        e.on_fill_leg(&fill(&long_id, "BASE", dca_math::Side::Buy, OrderKind::Add, "100", "1"));
+
+        // −10% düşüş (eşik %6) → koruma bacağı spawn, fazı BasePending.
+        let b2 = bar(2, "90");
+        let acts2 = e.process_bar(&ctx(&b2, Fraction::from_u64(90)));
+        assert!(acts2.iter().any(|a| matches!(a, Action::PlaceMarket { side: dca_math::Side::Sell, role: "BASE", .. })));
+        assert_eq!(e.phase, HedgePhase::HedgeActive);
+        assert_eq!(e.hedge.as_ref().unwrap().phase, crate::dca::DcaPhase::BasePending);
+
+        // Motor: hedge BASE emri reddedildi → bacak sıfırlanır.
+        assert!(e.note_base_order_unplaced_leg(true));
+        assert!(e.hedge.is_none(), "reddedilen koruma bacağı temizlenmeli");
+        assert_eq!(e.phase, HedgePhase::MainOnly);
+        assert!(!e.note_base_order_unplaced_leg(true), "bacak yokken no-op");
+
+        // Düşüş sürüyor → sonraki bar spawn YENİDEN tetiklenir.
+        let acts3 = e.process_bar(&ctx(&b2, Fraction::from_u64(90)));
+        assert!(
+            acts3.iter().any(|a| matches!(a, Action::PlaceMarket { side: dca_math::Side::Sell, role: "BASE", .. })),
+            "spawn yeniden değerlendirilmeli; got {acts3:?}"
+        );
+        assert_eq!(e.spawn_count, 2);
+        assert_eq!(e.phase, HedgePhase::HedgeActive);
+    }
+
+    #[test]
+    fn dual_leg_base_rejection_returns_leg_to_idle_and_retries() {
+        let mut e = HedgeEngine::new("hr2", hedge_cfg(StrategyKind::HedgeDual, "0.5", "1000000"), Instrument::default())
+            .expect("engine");
+        let b1 = bar(1, "100");
+        let _ = e.process_bar(&ctx(&b1, Fraction::from_u64(100)));
+        assert_eq!(e.hedge.as_ref().unwrap().phase, crate::dca::DcaPhase::BasePending);
+        assert_eq!(e.main.phase, crate::dca::DcaPhase::BasePending);
+
+        // Dual bacakta hedge KALIR (kuruluştan beri vardır) ama Idle'a döner.
+        // (HedgeEngine fazı dual'da hedge base DOLUMUYLA HedgeActive olur;
+        // dolum gelmediği için MainOnly kalır — rollback bunu değiştirmez.)
+        let engine_phase_before = e.phase;
+        assert!(e.note_base_order_unplaced_leg(true));
+        assert!(e.hedge.is_some(), "dual bacak korunur");
+        assert_eq!(e.hedge.as_ref().unwrap().phase, crate::dca::DcaPhase::Idle);
+        assert_eq!(e.phase, engine_phase_before);
+
+        // Ana bacağın reddi yalnız ana bacağı etkiler.
+        assert!(e.note_base_order_unplaced_leg(false));
+        assert_eq!(e.main.phase, crate::dca::DcaPhase::Idle);
+
+        // İki bacak da sonraki barda base emirlerini yeniden üretir.
+        let acts2 = e.process_bar(&ctx(&b1, Fraction::from_u64(100)));
+        let longs = acts2.iter().filter(|a| matches!(a, Action::PlaceMarket { side: dca_math::Side::Buy, role: "BASE", .. })).count();
+        let shorts = acts2.iter().filter(|a| matches!(a, Action::PlaceMarket { side: dca_math::Side::Sell, role: "BASE", .. })).count();
+        assert_eq!((longs, shorts), (1, 1), "her iki bacak yeniden dener; got {acts2:?}");
+    }
+
+    /// Faz 29: koruma bacağı gerçek bir deal defteri numarasıyla açılır
+    /// (eski: deal_seq=0 → her koruma kapanışı aynı deal_no'ya yazılır).
+    #[test]
+    fn protective_leg_opens_with_its_own_deal_number() {
+        let mut cfg = hedge_cfg(StrategyKind::HedgeProtective, "1", "1000000");
+        cfg.hedge_drawdown_trigger_pct = "3".into();
+        let mut e = HedgeEngine::new("hr3", cfg, Instrument::default()).expect("engine");
+        let b1 = bar(1, "100");
+        let acts1 = e.process_bar(&ctx(&b1, Fraction::from_u64(100)));
+        let long_id = base_order_id(&acts1, dca_math::Side::Buy);
+        e.on_fill_leg(&fill(&long_id, "BASE", dca_math::Side::Buy, OrderKind::Add, "100", "1"));
+        let b2 = bar(2, "97");
+        let acts2 = e.process_bar(&ctx(&b2, Fraction::from_u64(97)));
+        let h = e.hedge.as_ref().expect("protective leg spawned");
+        assert_eq!(h.deal_seq, 1, "koruma deal'i 1'den başlamalı (0 = tanımsız)");
+        assert!(h.funding_deal.is_zero() && h.deal_fees.is_zero());
+
+        // Kapanış: DealClosed kalıcı defter kaydı gerçek deal_no taşır.
+        let hedge_base_id = acts2
+            .iter()
+            .find_map(|a| match a {
+                Action::PlaceMarket { id, side: dca_math::Side::Sell, role: "BASE", .. } => Some(id.clone()),
+                _ => None,
+            })
+            .expect("hedge base id");
+        let closed = e.on_fill_leg(&fill(&hedge_base_id, "BASE", dca_math::Side::Sell, OrderKind::Add, "97", "1"));
+        assert!(
+            !closed.iter().any(|a| matches!(a, Action::DealClosed { .. })),
+            "base fill kapanış (DealClosed) üretmez"
+        );
+        let leg = e.hedge.as_mut().unwrap();
+        let close_acts = leg.on_fill(&fill("hr3-hedge-2-MANUAL-0", "MANUAL", dca_math::Side::Buy, OrderKind::Reduce, "90", "1"));
+        let deal = close_acts.iter().find_map(|a| match a {
+            Action::DealClosed { deal_no, reason, .. } => Some((*deal_no, reason.clone())),
+            _ => None,
+        });
+        assert_eq!(deal, Some((1, "MANUAL".to_string())), "koruma kapanışı kendi deal_no'suyla deftere gider");
+    }
+
+    #[test]
+    fn forget_resting_tp_targets_only_the_matching_leg() {
+        let mut e = HedgeEngine::new("hr4", hedge_cfg(StrategyKind::HedgeDual, "0.5", "1000000"), Instrument::default())
+            .expect("engine");
+        let mut leg = DcaEngine::new("hr4-main", BotConfig::default(), Instrument::default()).unwrap();
+        leg.resting_tp = Some(crate::dca::RestingTp {
+            order_id: "hr4-main-7-TPL-0".into(),
+            price: Fraction::from_u64(101),
+            qty: Fraction::one(),
+        });
+        e.main = leg;
+        assert!(!e.forget_resting_tp("hr4-hedge-9-TPL-0"), "yabancı kimlik dokunulmaz");
+        assert!(e.forget_resting_tp("hr4-main-7-TPL-0"));
+        assert!(e.main.resting_tp.is_none());
     }
 }

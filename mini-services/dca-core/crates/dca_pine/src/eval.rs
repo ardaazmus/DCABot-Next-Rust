@@ -899,9 +899,16 @@ impl<'p> Vm<'p> {
                 // (highest(high,len)−lowest(low,len)). (src,high,low) üçlüsü düğüm
                 // penceresinde taşınır; koşulsuz çağrı kuralı aynen geçerli.
                 let src = self.eval_arg(args, 0)?;
+                // Denetim 2026-12-30 (F-13): high/low argümanları gerçekten okunur — eski kod
+                // cur_bar.high/low sabitliyordu (farklı seri geçirilirse sessizce yanlış sonuç).
+                let hi = self.eval_arg(args, 1)?;
+                let lo = self.eval_arg(args, 2)?;
                 let len = if args.len() > 3 { self.len_arg(args, 3)? } else { return Err("ta.stoch: (src, high, low, len) bekleniyor".into()) };
+                let src_n = src.as_num().cloned().unwrap_or_else(Fraction::zero);
+                let hi_n = hi.as_num().map(|f| f.clone()).unwrap_or_else(|| self.cur_bar.high.clone());
+                let lo_n = lo.as_num().map(|f| f.clone()).unwrap_or_else(|| self.cur_bar.low.clone());
                 let st = &mut self.ta.entry(node_id).or_default();
-                st.stoch.push((src.as_num().cloned().unwrap_or_else(Fraction::zero), self.cur_bar.high.clone(), self.cur_bar.low.clone()));
+                st.stoch.push((src_n, hi_n, lo_n));
                 if st.stoch.len() > RING_CAP {
                     st.stoch.remove(0);
                 }

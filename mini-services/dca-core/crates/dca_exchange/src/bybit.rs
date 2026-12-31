@@ -21,6 +21,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 const EXECUTIONS_PAGE_LIMIT: usize = 100;
 const EXECUTIONS_MAX_PAGES: usize = 20;
 const EXECUTIONS_MAX_CURSOR_BYTES: usize = 1024;
+/// Faz 29: `/v5/order/realtime` sayfa sınırı (doküman: limit [1,50]).
+const OPEN_ORDERS_PAGE_LIMIT: usize = 50;
+const OPEN_ORDERS_MAX_PAGES: usize = 40;
 
 fn encode_query_component(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
@@ -264,7 +267,30 @@ impl BybitAdapter {
         check_ret(v, path)
     }
 
+    /// Faz 29 (denetim 2026-11-28): saat sapması (retCode 10002) durumunda
+    /// otomatik toparlanma. `sync_server_time` bu denetimden önce VARDI ama
+    /// hiçbir yerden çağrılmıyordu — hata metni "sync_server_time required"
+    /// diyordu, kimse senkron etmiyordu; makine saati 5 sn'den fazla kaymışsa
+    /// her imzalı istek kalıcı olarak reddediliyordu.
     async fn private_get(
+        &self,
+        key: &str,
+        secret: &str,
+        path: &str,
+        query: &str,
+    ) -> Result<Value, String> {
+        let first = self.private_get_once(key, secret, path, query).await;
+        match first {
+            Err(e) if e.contains("retCode=10002") => {
+                tracing::warn!("bybit clock drift on GET {path}: resyncing server time");
+                self.sync_server_time().await?;
+                self.private_get_once(key, secret, path, query).await
+            }
+            other => other,
+        }
+    }
+
+    async fn private_get_once(
         &self,
         key: &str,
         secret: &str,
@@ -311,6 +337,28 @@ impl BybitAdapter {
     }
 
     async fn private_post(
+        &self,
+        key: &str,
+        secret: &str,
+        path: &str,
+        body: &str,
+    ) -> Result<Value, String> {
+        // Faz 29: POST'ta 10002 yeniden denemesi güvenli mi? Evet — 10002
+        // "zaman penceresi dışı" demektir: borsa isteği İŞLEMEMİŞTİR, yeniden
+        // göndermek çift emir üretmez (yalnız geçersiz-zaman damgalı istek
+        // reddedilir).
+        let first = self.private_post_once(key, secret, path, body).await;
+        match first {
+            Err(e) if e.contains("retCode=10002") => {
+                tracing::warn!("bybit clock drift on POST {path}: resyncing server time");
+                self.sync_server_time().await?;
+                self.private_post_once(key, secret, path, body).await
+            }
+            other => other,
+        }
+    }
+
+    async fn private_post_once(
         &self,
         key: &str,
         secret: &str,
@@ -373,6 +421,58 @@ impl BybitAdapter {
     /// düzeltmesi yalnız burada denenir).
     pub fn is_demo_or_testnet(&self) -> bool {
         is_demo_or_testnet_url(&self.base_url)
+    }
+
+    /// Faz 29 (denetim 2026-11-28): başarısız emir isteğinin gerçek sonucunu
+    /// borsadan doğrula. Karar mantığı saf fonksiyondur
+    /// ([`super::classify_place_failure`]) — bu yöntem yalnız veri toplar.
+    ///
+    /// * Borsa bir `retCode` ile yanıtladıysa (110072 hariç) ret KESİNDİR —
+    ///   emir işlenmemiştir; doğrulama sorgusuna gerek yoktur.
+    /// * `110072 OrderLinkedID is duplicate`: bu kimlikle bir emir zaten var
+    ///   (önceki istek yerleşmiş) — doğrulama bulursa YERLEŞTİ sayılır.
+    /// * Ağ/JSON hatası: 3 kez (300 ms arayla) `orderLinkId` sorgulanır.
+    ///   Bulunursa yerleşti; bulunamazsa sonuç belirsizdir ve hata
+    ///   [`super::ORDER_STATE_UNKNOWN`] ile işaretlenir (motor FROZEN yapar).
+    async fn confirm_or_reject(
+        &self,
+        creds: &VenueCreds,
+        category: &str,
+        symbol: &str,
+        order_link_id: &str,
+        err: String,
+    ) -> Result<String, String> {
+        let duplicate = err.contains("retCode=110072") || err.contains("OrderLinkedID is duplicate");
+        let venue_replied_with_code = err.contains("retCode=");
+        if venue_replied_with_code && !duplicate {
+            return Err(err);
+        }
+        let mut probe: Option<String> = None;
+        for attempt in 0..3u32 {
+            if let Ok(Some(state)) = self.query_order(creds, category, symbol, order_link_id).await {
+                if !state.order_id.is_empty() {
+                    probe = Some(state.order_id);
+                    break;
+                }
+            }
+            if attempt < 2 {
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            }
+        }
+        match super::classify_place_failure(duplicate, venue_replied_with_code, probe.as_deref()) {
+            super::PlaceFailureVerdict::Confirmed(order_id) => {
+                tracing::warn!(
+                    "bybit order {order_link_id} was accepted despite a failed response ({}); recovered via orderLinkId probe",
+                    err.chars().take(160).collect::<String>()
+                );
+                Ok(order_id)
+            }
+            super::PlaceFailureVerdict::DefinitiveReject => Err(err),
+            super::PlaceFailureVerdict::Unknown => Err(format!(
+                "{err} [{}: orderLinkId doğrulaması emri borsada bulamadı — istek ulaşmamış olabilir ama teyit edilemedi]",
+                super::ORDER_STATE_UNKNOWN
+            )),
+        }
     }
 
     fn parse_instrument(&self, category: &str, item: &Value) -> Option<Instrument> {
@@ -440,16 +540,23 @@ impl BybitAdapter {
     }
 }
 
-/// P3-4 zeroization (v3 memory-scrub karşılığı): imza anahtarının kopyası
-/// `Zeroizing` zarfında yaşar; drop'ta (panic yolu dahil) sıfırlanır.
-/// Dürüst sınır (v3'tekiyle aynı): çağrıcının `&str` kaynağı immutable'dır,
-/// zarf imzalama kopyasının heap dump'ta canlı kalmasını engeller.
+/// P3-4 memory-scrub (v3 karşılığı): değeri `Zeroizing` zarfında yaşatır;
+/// `f` dönüş yaptığında — normal dönüş, hata ya da panic/unwind yolu — bayt
+/// sıfırlanır. `sign_hmac` anahtar kopyasını bu zarfta tutar; scrub davranışı
+/// `signing_key_scrubbed_after_use` testinde doğrudan ölçülür.
+pub fn with_zeroized<Z: zeroize::Zeroize, R>(value: Z, f: impl FnOnce(&Z) -> R) -> R {
+    let guarded = zeroize::Zeroizing::new(value);
+    f(&guarded)
+}
+
+/// Dürüst sınır (v3'tekiyle aynı): çağrıcının `&str` kaynağı immutable'dır;
+/// zarf yalnız imzalama kopyasının heap dump'ta canlı kalmasını engeller.
 pub fn sign_hmac(secret: &str, payload: &str) -> String {
-    use zeroize::Zeroizing;
-    let key = Zeroizing::new(secret.as_bytes().to_vec());
-    let mut mac = Hmac::<Sha256>::new_from_slice(&key).expect("hmac key");
-    mac.update(payload.as_bytes());
-    hex::encode(mac.finalize().into_bytes())
+    with_zeroized(secret.as_bytes().to_vec(), |key| {
+        let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("hmac key");
+        mac.update(payload.as_bytes());
+        hex::encode(mac.finalize().into_bytes())
+    })
 }
 
 pub fn raw_system_now_ms() -> i64 {
@@ -1001,13 +1108,24 @@ impl VenueAdapter for BybitAdapter {
             }
         }
         let body_str = serde_json::to_string(&body).map_err(|e| e.to_string())?;
-        let v = self
+        // Faz 29 (denetim 2026-11-28): istek başarısızsa "reddedildi" varsayımı
+        // YAPILMAZ. Yanıt kaybolduysa (zaman aşımı / bağlantı kopması / bozuk
+        // gövde) emir borsaya yerleşmiş olabilir; orderLinkId ile doğrulanır.
+        // Eski kod her hatayı reddedilmiş sayıyordu → motor fazı geri alıp
+        // YENİ kimlikle yeniden deniyordu → çift emir (para kaybı sınıfı).
+        let sent = self
             .private_post(&creds.key, &creds.secret, "/v5/order/create", &body_str)
-            .await?;
-        v.get("orderId")
-            .and_then(|x| x.as_str())
-            .map(String::from)
-            .ok_or_else(|| "no orderId".into())
+            .await
+            .and_then(|v| {
+                v.get("orderId")
+                    .and_then(|x| x.as_str())
+                    .map(String::from)
+                    .ok_or_else(|| "no orderId".to_string())
+            });
+        match sent {
+            Ok(order_id) => Ok(order_id),
+            Err(err) => self.confirm_or_reject(creds, &req.category, &req.symbol, &req.order_link_id, err).await,
+        }
     }
 
     async fn cancel_order(
@@ -1049,15 +1167,29 @@ impl VenueAdapter for BybitAdapter {
         symbol: &str,
     ) -> Result<Vec<VenueOrderState>, String> {
         // Task 20 L1: kategori botun ÜRÜN kategorisidir — sabit "linear"
-        // spot resting emirlerini görmezdi (phantom-fill kusuru, düzeltildi).
-        let query = format!("category={category}&symbol={symbol}&openOnly=0");
-        let v = self
-            .private_get(&creds.key, &creds.secret, "/v5/order/realtime", &query)
-            .await?;
+        // spot resting emirleri görmezdi (phantom-fill kusuru, düzeltildi).
+        //
+        // Faz 29 (denetim 2026-11-28): SAYFALAMA + limit. Resmi doküman:
+        // `/v5/order/realtime` limit [1,50], varsayılan 20. Eski kod limit
+        // vermiyor ve tek sayfa okuyordu → 20'den fazla açık emirde (geniş
+        // bir grid, ya da aynı sembolde birden çok bot) fazlası GÖRÜNMÜYORDU:
+        // bot silinirken iptal edilmez, START yabancı-emir denetimi ve joker
+        // iptal çözümü eksik kalırdı.
         let mut out = Vec::new();
-        if let Some(list) = v.get("list").and_then(|x| x.as_array()) {
-            for item in list {
-                out.push(VenueOrderState {
+        let mut cursor = String::new();
+        let mut seen_cursors: HashSet<String> = HashSet::new();
+        for page in 0..OPEN_ORDERS_MAX_PAGES {
+            let mut query = format!("category={category}&symbol={symbol}&openOnly=0&limit={OPEN_ORDERS_PAGE_LIMIT}");
+            if !cursor.is_empty() {
+                query.push_str("&cursor=");
+                query.push_str(&encode_query_component(&cursor));
+            }
+            let v = self
+                .private_get(&creds.key, &creds.secret, "/v5/order/realtime", &query)
+                .await?;
+            if let Some(list) = v.get("list").and_then(|x| x.as_array()) {
+                for item in list {
+                    out.push(VenueOrderState {
                     order_id: item
                         .get("orderId")
                         .and_then(|x| x.as_str())
@@ -1102,9 +1234,25 @@ impl VenueAdapter for BybitAdapter {
                         .unwrap_or("")
                         .into(),
                 });
+                }
             }
+            // Kırpılmış liste "eksiksiz" gibi DÖNDÜRÜLMEZ: iptal / sahiplik
+            // denetimi tam listeye dayanır — sayfa sınırı aşılırsa hata.
+            let next_cursor = v.get("nextPageCursor").and_then(|x| x.as_str()).unwrap_or("");
+            if next_cursor.is_empty() {
+                return Ok(out);
+            }
+            if next_cursor.len() > EXECUTIONS_MAX_CURSOR_BYTES || !seen_cursors.insert(next_cursor.to_string()) {
+                return Err("bybit open orders pagination cursor invalid or repeated".into());
+            }
+            if page + 1 == OPEN_ORDERS_MAX_PAGES {
+                return Err(format!(
+                    "bybit open orders exceeded {OPEN_ORDERS_MAX_PAGES} pages; refusing a truncated open-order list"
+                ));
+            }
+            cursor = next_cursor.to_string();
         }
-        Ok(out)
+        unreachable!("bounded open-orders loop returns or errors on its last page")
     }
 
     /// Faz 3 (C-3) — emrin venue execution kayıtları (fill kanıtı; imzalı):
@@ -1425,34 +1573,43 @@ impl VenueAdapter for BybitAdapter {
 mod tests {
     use super::*;
 
-    /// P3-4 self-test (v3 memoryScrubSelfTest karşılığı): imza zarfı drop'ta
-    /// (panic/unwind yolunda da) anahtar baytlarını sıfırlar.
+    /// P3-4 self-test (v3 memoryScrubSelfTest karşılığı): imza anahtarının
+    /// zarfı, kullanım bittiğinde (normal dönüş ve panic/unwind yolu) baytları
+    /// sıfırlar. Ölçülen şey üretimin kullandığı zarftır (`with_zeroized`).
+    ///
+    /// Geçmiş: ilk sürüm drop SONRASI serbest belleği okuyordu — use-after-free
+    /// (UB): Windows allocator'ı tesadüfen sıfır bıraktığından yerelde geçiyor,
+    /// Linux glibc'de CI'da kırılıyordu. İkinci sürüm UB'yi kaldırdı ama
+    /// yalnız `zeroize` crate'inin kendi davranışını sınıyordu; üretim kodu
+    /// scrub'u unutsa da geçerdi. Bu sürüm sayaçlı bir `Zeroize` tipiyle
+    /// gerçek drop çağrısını sayar.
     #[test]
     fn signing_key_scrubbed_after_use() {
-        // Faz 21 (CI düzeltmesi): ESKİ test drop SONRASI serbest belleği
-        // `from_raw_parts` ile okuyordu — use-after-free okuma = UB; Windows
-        // allocator'ı tesadüfen sıfır bıraktığından geçer, Linux glibc ezince
-        // CI'da kırıldı. Yeni hali UB'siz ve deterministiktir: Zeroizing'in
-        // (1) `zeroize()` çağrısının canlı tamponu sıfırladığını doğrular;
-        // (2) drop yolundaki sıfırlama, Zeroizing tipinin belgelenmiş
-        // sözleşmesidir (zeroize crate'inin kendi testleriyle kanıtlı —
-        // P3-4'ün fiili mekanizması budur; serbest bellek okumak değil).
-        use zeroize::{Zeroize, Zeroizing};
-        // (1) zeroize() canlı tamponu sıfırlar — sabit-uzunluk dizi üzerinde
-        // (Vec impl'i sıfırlama sonrası length'i de sıfırlar; imza anahtarı
-        // gerçek dünyada [u8; N] taşınır, uzunluk korunumu dizi impl'idir).
-        let mut key: [u8; 32] = [0xAB; 32];
-        key.zeroize();
-        assert!(
-            key.iter().all(|&b| b == 0),
-            "zeroize() çağrısı anahtar baytlarını sıfırlamalı"
-        );
-        // (2) Zeroizing zarfı drop yolunda aynı impl'i çağırır — zarf tipi
-        // derleme-zamanı sözleşme testi; crate'in kendi testleri drop
-        // davranışını kanıtlar.
-        let guard = Zeroizing::new([0xCDu8; 32]);
-        assert_eq!(guard.len(), 32);
-        drop(guard);
+        use std::cell::Cell;
+        use std::rc::Rc;
+        use zeroize::Zeroize;
+
+        struct CountingKey(Rc<Cell<u32>>);
+        impl Zeroize for CountingKey {
+            fn zeroize(&mut self) {
+                self.0.set(self.0.get() + 1);
+            }
+        }
+        let scrubs = Rc::new(Cell::new(0));
+
+        // Normal dönüş: değer kullanılır, zarf düşerken sıfırlanır.
+        let used = with_zeroized(CountingKey(scrubs.clone()), |key| key.0.get());
+        assert_eq!(used, 0);
+        assert_eq!(scrubs.get(), 1, "dönüş yolunda anahtar sıfırlanmalı");
+
+        // Panic yolu: `f` paniklasa bile zarf düşer ve sıfırlar.
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            with_zeroized(CountingKey(scrubs.clone()), |_| -> () {
+                panic!("KASITLI test panic'i — catch_unwind ile yakalanır");
+            });
+        }));
+        assert!(panicked.is_err());
+        assert_eq!(scrubs.get(), 2, "panic yolunda anahtar sıfırlanmalı");
     }
 
     /// Faz 2.7 kilit test: CANLI Bybit `risk-limit` yanıtından doğrulanmış

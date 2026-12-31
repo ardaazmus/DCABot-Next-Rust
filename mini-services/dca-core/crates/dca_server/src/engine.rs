@@ -25,7 +25,8 @@ use tokio::sync::broadcast;
 /// poll-basina tek hesapla ayni sonucu verir — kilitsiz ve 60x daha az ag.
 pub struct PreSignals {
     pub tree_ok: Option<bool>,
-    pub pine_out: Option<Result<dca_pine::BarVerdict, String>>,
+    /// Pine kararları ZAMAN DAMGASINA göre (bar.t → karar). Faz 29: bar bazlı.
+    pub pine_out: Option<Result<std::collections::BTreeMap<i64, dca_pine::BarVerdict>, String>>,
     pub sig_engine: Option<std::sync::Arc<dca_signals::SignalEngine>>,
     pub sig_root: Option<dca_signals::SignalNode>,
     funding: FundingInputs,
@@ -134,7 +135,18 @@ pub async fn process_bar(
     // kapanış üretir. Her hata fail-closed'tur (sinyal yok = giriş yok).
     // H-1 adim 2: pine karari kilitsiz Faz 2'de hesaplandi (fail-closed
     // yazilari orada); burada yalniz tuketilir.
-    let pine_out: Option<Result<dca_pine::BarVerdict, String>> = pre.pine_out.clone();
+    //
+    // Faz 29 (denetim 2026-11-28) — Pine kararı BAR BAZLI: eskiden poll
+    // başına yalnız SON kapanmış barın kararı hesaplanıp, geri kalan birden
+    // çok barın (motor kapalıyken biriken) HEPSİNDE aynı karar kullanılıyordu
+    // — son barın sinyali önceki barlarda da deal açabiliyordu (mini
+    // look-ahead). Artık her bar kendi zaman damgasındaki kararı alır; o
+    // bara ait karar yoksa giriş kapalıdır (fail-closed).
+    let pine_out: Option<Result<dca_pine::BarVerdict, String>> = match &pre.pine_out {
+        None => None,
+        Some(Err(e)) => Some(Err(e.clone())),
+        Some(Ok(by_ts)) => Some(Ok(by_ts.get(&bar.t).cloned().unwrap_or_default())),
+    };
     let pine_entry: Option<bool> = match &pine_out {
         None => None,
         Some(Ok(v)) => Some(v.entry),
@@ -841,7 +853,11 @@ async fn check_liquidation(
     } else {
         None
     };
-    if let Some((hfill, hliq_px)) = hedge_liquidation {
+    if let Some((mut hfill, hliq_px)) = hedge_liquidation {
+        // Denetim 2026-12-30 (F-01): kernel `force_close` kimliği `LIQ-{ts}` bacak öneki
+        // taşımaz; HedgeEngine::on_fill_leg bilinmeyen kimliği ANA bacağa yönlendirir ve
+        // hedge likidasyonu ana bacağın muhasebesini sıfırlayıp bozardı. Önek burada eklenir.
+        hfill.order_id = format!("{}-hedge-{}", rt.bot_id, hfill.order_id);
         let mut acts = rt.engine_kind.on_fill(&hfill);
         if let dca_strategy::EngineTag::Hedge(hedge) = &mut rt.engine_kind {
             if let Some(leg) = hedge.hedge.as_mut() {
@@ -889,7 +905,11 @@ async fn check_liquidation(
     if rt.stepper.position.qty.is_zero() {
         return Ok(());
     }
-    if rt.stepper.cfg.leverage <= Fraction::one() {
+    // Denetim 2026-12-30 (F-14): 1x LONG'un teorik likidasyonu ~0'dır ama 1x SHORT fiyat
+    // ~2×'e çıkınca tüm teminatını kaybeder — yalnız spot ve 1x long'ta likidasyon atlanır.
+    if rt.stepper.cfg.is_spot
+        || (rt.stepper.position.direction == 1 && rt.stepper.cfg.leverage <= Fraction::one())
+    {
         return Ok(());
     }
     let Some(liq) = current_liq_price(rt) else {
@@ -990,11 +1010,14 @@ async fn execute_live_intents(
     let mut out = Vec::new();
     let Some(creds) = creds else {
         for i in &intents {
-            if let crate::state::LiveIntent::Place { id, is_close, .. } = i {
+            if let crate::state::LiveIntent::Place { id, is_close, side, qty, role, .. } = i {
                 out.push(crate::state::IntentOutcome::PlaceFailed {
                     id: id.clone(),
                     err: "live mode requires vault credentials".into(),
                     is_close: *is_close,
+                    side: *side,
+                    qty: qty.clone(),
+                    role: role.clone(),
                 });
             }
         }
@@ -1018,6 +1041,9 @@ async fn execute_live_intents(
                         id,
                         err: format!("no adapter for {}", gate.venue),
                         is_close,
+                        side,
+                        qty,
+                        role,
                     });
                     continue;
                 };
@@ -1026,7 +1052,11 @@ async fn execute_live_intents(
                     if let Err(e) =
                         pre_order_gate_ctx(app, &gate, adapter, creds, price.as_ref(), &qty).await
                     {
-                        out.push(crate::state::IntentOutcome::GateBlocked { id, reason: e });
+                        out.push(crate::state::IntentOutcome::GateBlocked {
+                            id,
+                            reason: e,
+                            role: role.clone(),
+                        });
                         continue;
                     }
                 }
@@ -1116,11 +1146,33 @@ async fn execute_live_intents(
                             });
                         }
                     }
-                    Err(e) => out.push(crate::state::IntentOutcome::PlaceFailed {
-                        id,
-                        err: e,
-                        is_close,
-                    }),
+                    Err(e) => {
+                        // Faz 29 (denetim 2026-11-28): istek yanıt alınamadan
+                        // düştüyse emir borsaya YERLEŞMİŞ OLABİLİR. Adaptör
+                        // orderLinkId ile doğrular; doğrulayamazsa hatayı
+                        // ORDER_STATE_UNKNOWN olarak işaretler. Bu durumda
+                        // "reddedildi" sayıp yeni kimlikle yeniden denemek
+                        // ÇİFT EMİR üretirdi — bot FROZEN'a alınır, operatör
+                        // uzlaştırır. Kesin reddi (retCode) eski yolda kalır.
+                        if e.contains(dca_exchange::ORDER_STATE_UNKNOWN) {
+                            out.push(crate::state::IntentOutcome::PlaceUnknown {
+                                id,
+                                err: e,
+                                side,
+                                qty,
+                                role,
+                            });
+                        } else {
+                            out.push(crate::state::IntentOutcome::PlaceFailed {
+                                id,
+                                err: e,
+                                is_close,
+                                side,
+                                qty,
+                                role,
+                            });
+                        }
+                    }
                 }
             }
             crate::state::LiveIntent::Cancel {
@@ -1146,7 +1198,16 @@ async fn execute_live_intents(
                                 .map(|o| o.order_link_id)
                                 .filter(|l| l.starts_with(link.trim_end_matches('*')))
                                 .collect(),
-                            Err(_) => Vec::new(),
+                            // Faz 29 (denetim 2026-11-28): joker iptalin çözümü
+                            // başarısızsa sessiz boş liste DÖNDİRME — eski kod
+                            // `Vec::new()` ile "iptal edildi, hiçbir şey
+                            // kalmadı" sanıyordu; strateji emri çoktan
+                            // unutmuştu, borsadaki emir sahipsiz kalıyordu.
+                            Err(error) => {
+                                tracing::warn!("LIVE wildcard cancel could not resolve {link}: {error}");
+                                failed.push(link.clone());
+                                Vec::new()
+                            }
                         }
                     } else {
                         vec![link.clone()]
@@ -1442,36 +1503,103 @@ async fn apply_intent_outcomes(
                 crate::state::persist_event(app, &rt.bot_id, "WARN", "ORDER", &msg).await;
                 let _ = sse.send(SseEvent { event: "LOG".into(), data: json!({"botId": rt.bot_id, "level": "WARN", "message": msg, "ts": crate::state::now_ms()}).to_string() });
             }
-            crate::state::IntentOutcome::GateBlocked { id, reason } => {
+            crate::state::IntentOutcome::GateBlocked { id, reason, role: blocked_role } => {
                 let msg = format!("LIVE emir gönderilmedi ({id}): {reason} — faz geri alındı, koşul düzelince yeniden denenecek");
                 crate::state::persist_event(app, &rt.bot_id, "WARN", "ORDER_GATE", &msg).await;
+                note_add_order_unplaced(rt, &id, &blocked_role);
                 for a in rollback_pending_phase_after_gate_reject(app, rt) {
                     Box::pin(dispatch_action(app, rt, a, crate::state::now_ms(), sse)).await?;
                 }
             }
-            crate::state::IntentOutcome::PlaceFailed { id, err, is_close } => {
-                let msg = format!("LIVE emir yerleştirilemedi ({id}): {err} — faz geri alındı, koşul düzelince yeniden denenecek (P0-6 kalanı)");
-                crate::state::persist_event(app, &rt.bot_id, "WARN", "ORDER", &msg).await;
+            crate::state::IntentOutcome::PlaceFailed { id, err, is_close, side, qty, role: failed_role } => {
+                crate::state::persist_event(app, &rt.bot_id, "WARN", "ORDER", &format!("LIVE emir yerleştirilemedi ({id}): {err}")).await;
                 // Faz 22 (P0-6 kalanı): PlaceFailed artık GateBlocked ile AYNI
                 // faz-geri-alma disiplininden geçer — borsa emri reddederse
                 // (minNotional, risk limiti, bakım) strateji "emir verildi"
                 // varsayımında takılıp kalırdı (BasePending/Closing kilidi).
-                // Reduce (kapanış) emirleri hariç: Closing'teki pozisyon P0-6
-                // retry döngüsüne (3 bar) sahiptir, fazı geri almak pozisyonu
-                // sahipsiz bırakırdı — orada mekanizma retry'dır.
                 if !is_close {
+                    note_add_order_unplaced(rt, &id, &failed_role);
                     for a in rollback_pending_phase_after_gate_reject(app, rt) {
                         Box::pin(dispatch_action(app, rt, a, crate::state::now_ms(), sse)).await?;
                     }
+                    crate::state::persist_event(
+                        app,
+                        &rt.bot_id,
+                        "INFO",
+                        "ORDER",
+                        &format!("({failed_role}) faz geri alındı — koşul düzelince yeniden denenecek"),
+                    )
+                    .await;
+                } else if note_close_order_unplaced(rt, &id, side, &qty) {
+                    // Faz 29 (denetim 2026-11-28): kapanış emri (TP limiti,
+                    // grid closer) borsaya kabul edilmedi. Eski kod yalnız
+                    // "Closing retry döngüsünde yeniden gönderilecek" yazıyordu
+                    // ama o retry yalnız Closing fazında çalışır — faz Open'daki
+                    // deal TP'siz açık kalıyordu. Strateji kaydı düşülür; bir
+                    // sonraki bar TP/closer YENİ kimlikle yeniden yazılır.
+                    let msg = format!(
+                        "kapanış emri reddedildi ({id}) — strateji kaydı düşüldü, sonraki bar yeniden yerleştirilecek (TP/closer koruması geri kurulana kadar pozisyon bu emir olmadan açık)"
+                    );
+                    crate::state::persist_event(app, &rt.bot_id, "WARN", "ORDER", &msg).await;
+                    let _ = sse.send(SseEvent {
+                        event: "RISK".into(),
+                        data: json!({"botId": rt.bot_id, "code": "CLOSE_ORDER_REJECTED", "message": msg, "ts": crate::state::now_ms()}).to_string(),
+                    });
                 } else {
+                    // Market kapanış (SL/MANUAL/TRAIL): Closing retry döngüsü
+                    // (3 bar) sorumludur — faz geri alınmaz.
                     crate::state::persist_event(app, &rt.bot_id, "INFO", "ORDER", &format!("kapanış emri reddi ({id}) — Closing retry döngüsünde yeniden gönderilecek")).await;
                 }
             }
-            crate::state::IntentOutcome::Cancelled { cancelled, failed } => {
-                for link in failed {
-                    let msg = format!("LIVE cancel başarısız ({link})");
-                    crate::state::persist_event(app, &rt.bot_id, "WARN", "CANCEL", &msg).await;
+            crate::state::IntentOutcome::PlaceUnknown {
+                id,
+                err,
+                side,
+                qty,
+                role,
+            } => {
+                // Faz 29: belirsizlik → fail-closed. Faz geri alınmaz (emir
+                // yerleşmiş olabilir), yeni risk kesilir, operatör uzlaştırır.
+                let msg = format!(
+                    "LIVE emir durumu BELİRSİZ ({id}, {role}, {side} {qty}): {err} — istek yanıtsız kaldı ve borsa sorgusu sonucu doğrulayamadı. Yeniden deneme ÇİFT EMİR üretir; bot FROZEN yapıldı (yeni risk yok). Borsada bu emir varsa borsa tarafında uzlaştırın, sonra UNFREEZE."
+                );
+                crate::state::persist_event(app, &rt.bot_id, "CRITICAL", "ORDER_UNKNOWN", &msg).await;
+                let _ = sse.send(SseEvent {
+                    event: "RISK".into(),
+                    data: json!({"botId": rt.bot_id, "code": "ORDER_STATE_UNKNOWN", "message": msg, "ts": crate::state::now_ms()}).to_string(),
+                });
+                if rt.status != "FROZEN" {
+                    rt.status = "FROZEN".into();
+                    crate::state::persist_status(app, &rt.bot_id, "FROZEN");
                 }
+            }
+            crate::state::IntentOutcome::Cancelled { cancelled, failed } => {
+                for link in &failed {
+                    crate::state::persist_event(app, &rt.bot_id, "WARN", "CANCEL", &format!("LIVE cancel başarısız ({link})")).await;
+                    // Faz 29: joker (tüm-safety) iptalin ÇÖZÜMÜ başarısızsa
+                    // bu tek bir emir değil, bir KORUMA beklentisidir (SL /
+                    // manuel kapanış / şalter) — CRITICAL görünür kalır.
+                    if link.ends_with('*') {
+                        let msg = format!(
+                            "toplu iptal çözülemedi ({link}) — borsadaki emirler SAHİPSİZ kalabilir; strateji onları unutmuş durumda. Açık emir listesini borsada doğrulayın."
+                        );
+                        crate::state::persist_event(app, &rt.bot_id, "CRITICAL", "CANCEL", &msg).await;
+                        let _ = sse.send(SseEvent {
+                            event: "RISK".into(),
+                            data: json!({"botId": rt.bot_id, "code": "WILDCARD_CANCEL_FAILED", "message": msg, "ts": crate::state::now_ms()}).to_string(),
+                        });
+                    }
+                }
+                let hedge_prefix = format!("{}-hedge", rt.bot_id);
+                let main_safety_prefix = format!("{}-SAFETY-", rt.bot_id);
+                // Denetim 2026-12-30 (F-16): HedgeEngine ana bacağının kimlikleri
+                // `{bot}-main-SAFETY-…` taşır — kill-switch bu öneki de iptal edilmiş saymalı.
+                let main_leg_safety_prefix = format!("{}-main-SAFETY-", rt.bot_id);
+                let hedge_safety_prefix = format!("{hedge_prefix}-SAFETY-");
+                let cancelled_main_safety = cancelled
+                    .iter()
+                    .any(|l| l.starts_with(&main_safety_prefix) || l.starts_with(&main_leg_safety_prefix));
+                let cancelled_hedge_safety = cancelled.iter().any(|l| l.starts_with(&hedge_safety_prefix));
                 for link in cancelled {
                     // defterden düşülecek yük — retain'den ÖNCE okunur
                     let cost = rt.live_open_orders.iter().find(|o| o.id == link).map(|o| {
@@ -1507,10 +1635,90 @@ async fn apply_intent_outcomes(
                                 .to_string(),
                     });
                 }
+                // Faz 29 (denetim 2026-11-28): kill-switch tahtadaki TÜM
+                // safety emirlerini borsadan iptal eder; stratejinin
+                // `resting_safety` sayacı bundan habersiz kalıyordu → şalter
+                // kalkınca sayaç "emirler yerleşik" sanıyor, merdiven hiç
+                // yenilenmiyordu. Koşul: bu bacağın safety'lerinden en az
+                // biri iptal EDİLDİ, hiçbiri başarısız olmadı ve tahtada
+                // kalan safety yok (kısmi iptalde sayaç dokunulmaz — aksi
+                // halde kalanlar çift yazılırdı).
+                if failed.is_empty() {
+                    let main_safety_left = rt
+                        .live_open_orders
+                        .iter()
+                        .any(|o| o.role == "SAFETY" && !o.id.starts_with(&hedge_prefix));
+                    let hedge_safety_left = rt
+                        .live_open_orders
+                        .iter()
+                        .any(|o| o.role == "SAFETY" && o.id.starts_with(&hedge_prefix));
+                    if cancelled_main_safety && !main_safety_left {
+                        match &mut rt.engine_kind {
+                            dca_strategy::EngineTag::Dca(e) => {
+                                e.note_all_safety_cancelled();
+                            }
+                            dca_strategy::EngineTag::Hedge(h) => {
+                                h.note_all_safety_cancelled_leg(false);
+                            }
+                            dca_strategy::EngineTag::Grid(_) => {}
+                        }
+                    }
+                    if cancelled_hedge_safety && !hedge_safety_left {
+                        if let dca_strategy::EngineTag::Hedge(h) = &mut rt.engine_kind {
+                            h.note_all_safety_cancelled_leg(true);
+                        }
+                    }
+                }
             }
         }
     }
     Ok(())
+}
+
+/// Faz 29 (denetim 2026-11-28): motor bir ADD (giriş) emrini YERLEŞTİRMEDEN
+/// reddetti — şalter bastırması, portföy kapısı, sermaye kapısı. Strateji
+/// `try_open_deal` / `on_fill` içinde fazı "emir verildi"ye almıştı; geri
+/// alınmazsa BasePending'de sonsuz kilit veya eksik merdiven kalırdı.
+/// `role` motorun Action alanındaki roldür; bacak, emir kimliğinin ön ekinden
+/// çözülür. Grid açıcıları için bkz. `note_grid_open_order_unplaced`.
+fn note_add_order_unplaced(rt: &mut BotRuntime, id: &str, role: &str) -> bool {
+    let is_hedge_leg = id.starts_with(&format!("{}-hedge", rt.bot_id));
+    match (&mut rt.engine_kind, role) {
+        (dca_strategy::EngineTag::Dca(e), "BASE") => e.note_base_order_unplaced(),
+        (dca_strategy::EngineTag::Dca(e), "SAFETY") => e.note_safety_order_unplaced(),
+        (dca_strategy::EngineTag::Hedge(h), "BASE") => h.note_base_order_unplaced_leg(is_hedge_leg),
+        (dca_strategy::EngineTag::Hedge(h), "SAFETY") => h.note_safety_order_unplaced_leg(is_hedge_leg),
+        _ => false,
+    }
+}
+
+/// Faz 29: grid AÇICI emri yerleştirilmedi → seviye kuyruğa geri (on_bar retry).
+fn note_grid_open_order_unplaced(
+    rt: &mut BotRuntime,
+    id: &str,
+    side: dca_math::Side,
+    qty: &Fraction,
+) -> bool {
+    match &mut rt.engine_kind {
+        dca_strategy::EngineTag::Grid(g) => g.requeue_open_order(id, side, qty),
+        _ => false,
+    }
+}
+
+/// Faz 29: KAPANIŞ emri (TP limiti / grid closer) borsaya kabul edilmedi ya
+/// da venue'da bulunamadı. Strateji kaydı düşülür; sonraki bar yeniden yazılır.
+/// Market kapanışlar (SL/MANUAL) için false — onları Closing retry döngüsü yönetir.
+pub(crate) fn note_close_order_unplaced(
+    rt: &mut BotRuntime,
+    id: &str,
+    side: dca_math::Side,
+    qty: &Fraction,
+) -> bool {
+    match &mut rt.engine_kind {
+        dca_strategy::EngineTag::Dca(e) => e.forget_resting_tp(id),
+        dca_strategy::EngineTag::Hedge(h) => h.forget_resting_tp(id),
+        dca_strategy::EngineTag::Grid(g) => g.requeue_close_order(id, side, qty),
+    }
 }
 
 /// Faz 13A-POLL: kilit-dışı cascade — ≤8 tur (patolojik zincire sınır).
@@ -1586,9 +1794,13 @@ pub fn rollback_pending_phase_after_gate_reject(
             }
         }
         dca_strategy::EngineTag::Hedge(h) => {
-            if h.main.phase == dca_strategy::dca::DcaPhase::BasePending {
-                h.main.phase = dca_strategy::dca::DcaPhase::Idle;
-            }
+            // Faz 29 (denetim 2026-11-28): her İKİ bacağın BasePending'i geri
+            // alınır. Eski kod yalnız ana bacağı düzeltiyordu — koruma
+            // (protective) bacağının base emri reddedildiğinde bacak
+            // BasePending'de sonsuza kadar kilitli kalıyor ve bir daha hiç
+            // tetiklenmiyordu.
+            h.note_base_order_unplaced_leg(false);
+            h.note_base_order_unplaced_leg(true);
         }
         dca_strategy::EngineTag::Grid(g) => {
             // Faz 23 (derin inceleme): rollback mesh'i DURDURUR — eski davranış
@@ -1725,26 +1937,40 @@ pub async fn dispatch_action(
     // işler, on_fill yeni Place aksiyonu üretir ve dispatch bunu kuyruğa
     // alıyordu — şalter "yeni emir üretimi durur" vaadini çiğniyordu.
     // Reduce/TP/SL koruyucu çıkışlar serbest kalır (bilinçli politika).
-    if matches!(
-        action,
-        Action::PlaceMarket { role: "BASE", .. }
-            | Action::PlaceLimit { role: "SAFETY", .. }
-            | Action::PlaceMarket { role: "SAFETY", .. }
-    ) && (app.kill_engaged().await || app.freeze_engaged().await)
-    {
-        let role_desc = match &action {
-            Action::PlaceMarket { role, .. } | Action::PlaceLimit { role, .. } => *role,
-            _ => "?",
-        };
-        let msg = format!(
-            "KILL/FREEZE devrede — fill-sonrası yeni Add emri ({role_desc}) REDDEDİLDİ, kuyruğa alınmadı"
-        );
-        crate::state::persist_event(app, &rt.bot_id, "WARN", "KILL_SWITCH", &msg).await;
-        let _ = sse.send(SseEvent {
-            event: "RISK".into(),
-            data: json!({"botId": rt.bot_id, "code": "ADD_SUPPRESSED", "message": msg, "ts": crate::state::now_ms()}).to_string(),
-        });
-        return Ok(());
+    //
+    // Faz 29 (denetim 2026-11-28) — iki düzeltme:
+    // (1) Kapsam ROLE değil, emir TÜRÜNE göre: eski desen yalnız BASE/SAFETY
+    //     yakalıyordu; grid açıcısı (role "GRID") ve başka Add rolleri
+    //     şalter altında borsaya gidebiliyordu (fill sweep şalterde de
+    //     sürdüğü için closer dolumu yeni opener üretir).
+    // (2) Bastırılan emir stratejiye BİLDİRİLİR: strateji emri çoktan
+    //     "verildi" saymıştı; haber verilmezse BasePending'de sonsuz kilit,
+    //     merdivende eksik seviye, grid'de ölü seviye kalıyordu.
+    let suppressed_role: Option<&'static str> = match &action {
+        Action::PlaceLimit { role, .. } if *role != "TP" && *role != "GRID_CLOSE" => Some(*role),
+        Action::PlaceMarket { role, .. }
+            if !matches!(*role, "TP" | "SL" | "MANUAL" | "TRAIL") =>
+        {
+            Some(*role)
+        }
+        _ => None,
+    };
+    if let Some(role_desc) = suppressed_role {
+        if app.kill_engaged().await || app.freeze_engaged().await {
+            let msg = format!(
+                "KILL/FREEZE devrede — fill-sonrası yeni Add emri ({role_desc}) REDDEDİLDİ, kuyruğa alınmadı"
+            );
+            if let Action::PlaceLimit { id, side, qty, .. } | Action::PlaceMarket { id, side, qty, .. } = &action {
+                note_add_order_unplaced(rt, id, role_desc);
+                note_grid_open_order_unplaced(rt, id, *side, qty);
+            }
+            crate::state::persist_event(app, &rt.bot_id, "WARN", "KILL_SWITCH", &msg).await;
+            let _ = sse.send(SseEvent {
+                event: "RISK".into(),
+                data: json!({"botId": rt.bot_id, "code": "ADD_SUPPRESSED", "message": msg, "ts": crate::state::now_ms()}).to_string(),
+            });
+            return Ok(());
+        }
     }
     // Faz 21 (N-2, KRİTİK): positionIdx emrin GİTTİĞİ bacağın yönünden
     // türetilir. Hedge bacağı (id "-hedge" önekli) ana bacağın TERSİdir;
@@ -1793,6 +2019,7 @@ pub async fn dispatch_action(
                     &funding,
                     &net_pnl,
                     safety_triggered,
+                    &reason,
                 );
                 match inserted {
                     Ok(true) => Some(("INFO", format!("deal #{} kalıcı deftere yazıldı (net {}, {})", deal_no, net_pnl, reason))),
@@ -1863,6 +2090,10 @@ pub async fn dispatch_action(
                             event: "LOG".into(),
                             data: json!({"botId": rt.bot_id, "level": "WARN", "message": msg, "ts": ts}).to_string(),
                         });
+                        // Faz 29: kapı reddi stratejiye bildirilir (faz/sayaç
+                        // geri alınır; grid açıcısı kuyruğa döner).
+                        note_add_order_unplaced(rt, &id, role);
+                        note_grid_open_order_unplaced(rt, &id, side, &qty);
                         return Ok(());
                     }
                 }
@@ -1881,9 +2112,12 @@ pub async fn dispatch_action(
                     } else {
                         Some(&mut rt.stepper)
                     };
-                    target
-                        .ok_or_else(|| "hedge stepper yok".to_string())?
-                        .submit_intent(
+                    // Faz 29 (denetim 2026-11-28): yerel simülasyon emri kabul
+                    // etmezse strateji fazı geri alınır. Eski kod hatayı `?`
+                    // ile yukarı fırlatıp orada bırakıyordu — strateji emri
+                    // "verildi" sanıyordu ve BasePending'de kilitleniyordu.
+                    let submitted = match target {
+                        Some(stepper) => stepper.submit_intent(
                             OrderIntent {
                                 id: id.clone(),
                                 side,
@@ -1893,15 +2127,31 @@ pub async fn dispatch_action(
                                     OrderKind::Add
                                 },
                                 price: Some(price),
-                                qty,
+                                qty: qty.clone(),
                                 decision_ts: ts,
                                 role: role.to_string(),
                                 placement_ref_price: ref_price,
                                 quote_notional: None,
                             },
                             ts,
+                        ),
+                        None => Err("hedge stepper yok".to_string()),
+                    };
+                    if let Err(e) = submitted {
+                        if !is_close {
+                            note_add_order_unplaced(rt, &id, role);
+                            note_grid_open_order_unplaced(rt, &id, side, &qty);
+                        }
+                        crate::state::persist_event(
+                            app,
+                            &rt.bot_id,
+                            "WARN",
+                            "ORDER",
+                            &format!("PAPER emir kabul edilmedi ({id}): {e} — faz/sayaç geri alındı, sonraki bar yeniden denenecek"),
                         )
-                        .map_err(|e| e.to_string())?;
+                        .await;
+                        return Err(e);
+                    }
                 }
                 _ => {
                     // Faz 13A-POLL: LIVE ağ çağrısı yok — intent kuyruğa alınır;
@@ -1989,34 +2239,51 @@ pub async fn dispatch_action(
                 );
                 if cap > 0 {
                     // Kilit-siz cache okuması (PlaceLimit kolu ile aynı desen).
-                    if let Some((nav, gross)) = crate::fleet::portfolio_cache_read(app, 30_000) {
-                        let candidate = match &quote_notional {
-                            Some(q) => q.clone(),
-                            None => rt
-                                .stepper
-                                .last_close
-                                .as_deref()
-                                .and_then(|s| Fraction::from_any_str(s).ok())
-                                .and_then(|mark| mark.mul(&qty).ok())
-                                .unwrap_or_else(Fraction::zero),
-                        };
-                        if crate::fleet::portfolio_cap_exceeded(&gross, &candidate, &nav, cap) {
-                            let msg = format!(
-                                "PORTFOLIO CAP: {} emri yerlestirilmedi — acik brut notional + aday {} NAV'in %{} sinirini asar. Emir yok; seviye sonraki barda yeniden degerlendirilir. Esigi yukseltmek icin DCA_PORTFOLIO_MAX_NOTIONAL_PCT.",
-                                role,
-                                candidate,
-                                cap
-                            );
-                            crate::state::persist_event(app, &rt.bot_id, "WARN", "", &msg).await;
-                            let _ = sse.send(SseEvent {
-                                event: "LOG".into(),
-                                data: json!({"botId": rt.bot_id, "level": "WARN", "message": msg, "ts": ts}).to_string(),
-                            });
-                            return Ok(());
+                    // Faz 29 (denetim 2026-11-28): bu kol FAIL-CLOSED'a çevrildi.
+                    // Faz 28'de yalnız PlaceLimit kolu sıkılaştırılmıştı; BASE
+                    // alımı ve hedge açılışı PlaceMarket'ten gittiği için asıl
+                    // giriş yolu bayat cache'de kapıyı atlıyordu (fail-open) ve
+                    // NAV ≤ 0 hiç denetlenmiyordu.
+                    let cap_gate = crate::fleet::portfolio_cache_read(app, 30_000);
+                    let blocked = match cap_gate {
+                        None => true, // bayat/erisilemez cache → fail-closed
+                        Some((nav, gross)) => {
+                            if !nav.is_positive() {
+                                true // NAV ölçülemez → fail-closed
+                            } else {
+                                let candidate = match &quote_notional {
+                                    Some(q) => q.clone(),
+                                    None => rt
+                                        .stepper
+                                        .last_close
+                                        .as_deref()
+                                        .and_then(|s| Fraction::from_any_str(s).ok())
+                                        .and_then(|mark| mark.mul(&qty).ok())
+                                        .unwrap_or_else(Fraction::zero),
+                                };
+                                let exceeded = crate::fleet::portfolio_cap_exceeded(&gross, &candidate, &nav, cap);
+                                if !exceeded {
+                                    crate::fleet::portfolio_cache_add_candidate(app, &candidate);
+                                }
+                                exceeded
+                            }
                         }
-                        crate::fleet::portfolio_cache_add_candidate(app, &candidate);
+                    };
+                    if blocked {
+                        let msg = format!(
+                            "PORTFOLIO CAP (fail-closed): {} emri yerlestirilmedi — cache bayat, NAV olculemez veya acik brut notional + aday, NAV'in %{} sinirini asti. Emir yok; faz geri alindi, koşul duzelince yeniden degerlendirilir. Esigi yukseltmek icin DCA_PORTFOLIO_MAX_NOTIONAL_PCT.",
+                            role,
+                            cap
+                        );
+                        crate::state::persist_event(app, &rt.bot_id, "WARN", "", &msg).await;
+                        let _ = sse.send(SseEvent {
+                            event: "LOG".into(),
+                            data: json!({"botId": rt.bot_id, "level": "WARN", "message": msg, "ts": ts}).to_string(),
+                        });
+                        // Faz 29: BASE emri verilmedi → BasePending kilidi geri alınır.
+                        note_add_order_unplaced(rt, &id, role);
+                        return Ok(());
                     }
-                    // taze değilse: kapı bu turu atlar (fail-open)
                 }
             }
             match rt.mode.as_str() {
@@ -2028,23 +2295,39 @@ pub async fn dispatch_action(
                     } else {
                         Some(&mut rt.stepper)
                     };
-                    target
-                        .ok_or_else(|| "hedge stepper yok".to_string())?
-                        .submit_intent(
+                    // Faz 29: yerel simülasyon emri kabul etmezse faz geri alınır
+                    // (BASE için BasePending kilidi) — PlaceLimit koluyla aynı.
+                    let submitted = match target {
+                        Some(stepper) => stepper.submit_intent(
                             OrderIntent {
                                 id: id.clone(),
                                 side,
-                                kind,
+                                kind: kind.clone(),
                                 price: None,
-                                qty,
+                                qty: qty.clone(),
                                 decision_ts: ts,
                                 role: role.to_string(),
                                 placement_ref_price: None,
                                 quote_notional,
                             },
                             ts,
+                        ),
+                        None => Err("hedge stepper yok".to_string()),
+                    };
+                    if let Err(e) = submitted {
+                        if kind == OrderKind::Add {
+                            note_add_order_unplaced(rt, &id, role);
+                        }
+                        crate::state::persist_event(
+                            app,
+                            &rt.bot_id,
+                            "WARN",
+                            "ORDER",
+                            &format!("PAPER market emir kabul edilmedi ({id}): {e} — faz geri alındı, sonraki bar yeniden denenecek"),
                         )
-                        .map_err(|e| e.to_string())?;
+                        .await;
+                        return Err(e);
+                    }
                 }
                 _ => {
                     // Faz 13A-POLL: LIVE market — intent kuyruğa; gate + place +
@@ -2277,6 +2560,32 @@ pub async fn force_start_if_requested(
     let h = Fraction::from_decimal_str(&bar.h).map_err(|e| e.to_string())?;
     let l = Fraction::from_decimal_str(&bar.l).map_err(|e| e.to_string())?;
     let c = mark.clone();
+    // Faz 29 (denetim 2026-11-28): zorla başlatma yalnız BAŞLANGIÇ koşullarını
+    // (tetik/sinyal) atlar — RİSK korumalarını değil. Bu poll yolu eskiden
+    // `regime: None` + `deal_open_blocked: false` ile ikisini de es geçiyordu;
+    // process_bar'daki webhook yolu ise bunlara saygılıydı (tutarsızlık).
+    // Rejim filtresi ZORUNLU + riskli rejim ya da günlük DD kırıcısı tetikliyse
+    // START_DEAL reddedilir ve olay akışına yazılır.
+    let mut regime_series = rt.regime_closes.clone();
+    regime_series.push(mark.to_f64_display());
+    let forced_regime = Some(dca_signals::classify_regime(&regime_series));
+    let forced_deal_blocked = rt.breaker_tripped;
+    let forced_regime_blocked = forced_regime
+        .is_some_and(|r| r.is_risky() && !rt.cfg.risk_policy.regime_filter.is_permissive());
+    if forced_deal_blocked || forced_regime_blocked {
+        let regime_label = forced_regime.map(|r| r.label()).unwrap_or("NORMAL");
+        let msg = if forced_deal_blocked {
+            "START_DEAL reddedildi — günlük zarar devre kesici bugün yeni deal açılışını durdurdu (zorla başlatma risk korumalarını atlamaz)".to_string()
+        } else {
+            format!("START_DEAL reddedildi — piyasa {regime_label} rejiminde ve rejim filtresi ZORUNLU (zorla başlatma yalnız başlangıç koşullarını atlar, risk korumalarını değil)")
+        };
+        crate::state::persist_event(app, &rt.bot_id, "WARN", "WEBHOOK", &msg).await;
+        let _ = sse.send(SseEvent {
+            event: "RISK".into(),
+            data: json!({"botId": rt.bot_id, "code": "FORCE_START_RISK_BLOCK", "message": msg, "ts": crate::state::now_ms()}).to_string(),
+        });
+        return Ok(());
+    }
     let n: usize;
     match &mut rt.engine_kind {
         dca_strategy::EngineTag::Dca(e) => {
@@ -2292,8 +2601,8 @@ pub async fn force_start_if_requested(
                 cash: &rt.stepper.cash,
                 mark,
                 signal_ok: None,
-                regime: None,
-                deal_open_blocked: false,
+                regime: forced_regime,
+                deal_open_blocked: forced_deal_blocked,
             };
             let acts = e.try_open_deal(&ctx);
             n = acts.len();
@@ -2325,8 +2634,8 @@ pub async fn force_start_if_requested(
                 cash: &rt.stepper.cash,
                 mark,
                 signal_ok: None,
-                regime: None,
-                deal_open_blocked: false,
+                regime: forced_regime,
+                deal_open_blocked: forced_deal_blocked,
             };
             let acts = hg.main.try_open_deal(&ctx);
             n = acts.len();
@@ -2729,7 +3038,7 @@ async fn poll_inner(
             }
             None => (None, None, None),
         };
-        let pine_out: Option<Result<dca_pine::BarVerdict, String>> = if ctx.pine_script.is_some() {
+        let pine_out: Option<Result<std::collections::BTreeMap<i64, dca_pine::BarVerdict>, String>> = if ctx.pine_script.is_some() {
             let cat = if ctx.is_futures { "linear" } else { "spot" };
             let signal_venue = market_data_venue(&ctx.venue);
             match fetch_closed_bars(app, signal_venue, cat, &ctx.symbol, &ctx.interval_str).await {
@@ -2741,7 +3050,14 @@ async fn poll_inner(
                         .collect();
                     let code = ctx.pine_script.clone().unwrap_or_default();
                     match dca_pine::run_all(&code, &pbars, &inputs) {
-                        Ok(res) => Some(Ok(res.verdicts.last().cloned().unwrap_or_default())),
+                        // Faz 29: kararlar bar zaman damgasına bağlanır
+                        // (`verdicts[i]` ↔ `pbars[i]`) — process_bar her bar
+                        // için KENDİ kararını alır, son barınkini değil.
+                        Ok(res) => Some(Ok(pbars
+                            .iter()
+                            .map(|b| b.t)
+                            .zip(res.verdicts)
+                            .collect::<std::collections::BTreeMap<_, _>>())),
                         Err(e) => {
                             crate::state::persist_event(
                                 app,
@@ -3508,6 +3824,24 @@ async fn live_fill_sweep(
             }
             Ok(None) => {
                 // realtime + history'te yok, execution kanıtı yok → fill ÜRETME.
+                // Faz 29 (denetim 2026-11-28): kaybolan emir bir KAPANIŞ
+                // emriyse (TP limiti / grid closer) strateji hâlâ "emir
+                // tahtada" sanıyordu ve onu bir daha yazmıyordu — pozisyon
+                // kâr-alma emrisiz açık kalıyordu. Kayıt düşülür; sonraki
+                // bar yeniden yazılır.
+                if order.kind == dca_kernel::OrderKind::Reduce
+                    && note_close_order_unplaced(rt, &order.id, order.side, &order.qty)
+                {
+                    let msg = format!(
+                        "kapanış emri venue'da bulunamadı ({}) — strateji kaydı düşüldü, sonraki bar yeniden yerleştirilecek",
+                        order.id
+                    );
+                    crate::state::persist_event(app, &rt.bot_id, "WARN", "ORDER", &msg).await;
+                    let _ = sse.send(SseEvent {
+                        event: "RISK".into(),
+                        data: json!({"botId": rt.bot_id, "code": "CLOSE_ORDER_MISSING", "message": msg, "ts": crate::state::now_ms()}).to_string(),
+                    });
+                }
                 {
                     let n = order
                         .qty

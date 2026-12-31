@@ -16,6 +16,34 @@ pub enum GridPhase {
     Stopped,
 }
 
+/// Faz 29 (denetim 2026-11-28): yeniden yerleştirilecek kâr-alma (closer) emri.
+/// Bir opener dolduğunda motor `GRID_CLOSE` emrini yazar; borsa o emri
+/// reddederse ya da venue'da bulunamazsa kuyruğa geri konur ve sonraki
+/// `on_bar` YENİ kimlikle yeniden yazar. Eski davranışta closer bir daha
+/// hiç üretilmiyordu → o seviyenin pozisyonu kâr-alma emrisiz açık kalıyordu.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PendingCloser {
+    pub level: usize,
+    pub side: dca_math::Side,
+    pub qty: Fraction,
+}
+
+/// Faz 29: yeniden yerleştirilecek AÇICI (opener) emri. Bir grid açıcısı
+/// (KILL/FREEZE bastırması, portföy kapısı) yüzünden yerleştirilemezse o
+/// seviye sessizce ölüyordu. Kuyruğa geri konur ve `on_bar` yeniden dener.
+/// `attempts` sınırsız denemeyi önler (bkz. `MAX_OPENER_RETRIES`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PendingOpener {
+    pub level: usize,
+    pub side: dca_math::Side,
+    pub qty: Fraction,
+    #[serde(default)]
+    pub attempts: u32,
+}
+
+/// Opener için en fazla yeniden deneme sayısı (bar başına bir deneme).
+pub const MAX_OPENER_RETRIES: u32 = 50;
+
 /// Faz 3 (C-4): kalıcı runtime snapshot için serde.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GridEngine {
@@ -52,6 +80,13 @@ pub struct GridEngine {
     /// Task 16 — g_min fee-breaker ihlali uyarısı (Permissive modda grid YİNE DE
     /// kurulur; Enforce modda new() hata döndürür). None = ihlal yok.
     pub fee_breaker_violation: Option<String>,
+    /// Faz 29: yerleştirilemeyen closer kuyruğu (serde default — eski
+    /// snapshot'lar boş kuyrukla açılır).
+    #[serde(default)]
+    pub pending_closers: Vec<PendingCloser>,
+    /// Faz 29: yerleştirilemeyen opener kuyruğu (serde default).
+    #[serde(default)]
+    pub pending_openers: Vec<PendingOpener>,
 }
 
 impl GridEngine {
@@ -139,6 +174,8 @@ impl GridEngine {
             order_level: HashMap::new(),
             placed_ids: Vec::new(),
             fee_breaker_violation,
+            pending_closers: Vec::new(),
+            pending_openers: Vec::new(),
         })
     }
 
@@ -177,6 +214,10 @@ impl GridEngine {
         self.order_level.clear();
         self.level_armed = vec![false; self.mesh.len()];
         self.gate_open = false;
+        // Faz 29: mesh dururken bekleyen closer/opener da düşer (kapalı mesh'e
+        // emir yazılmaz; bootstrap yeniden kurulunca hepsi taze yazılır).
+        self.pending_closers.clear();
+        self.pending_openers.clear();
         acts.push(Action::Log {
             level: "INFO",
             message: format!(
@@ -184,6 +225,106 @@ impl GridEngine {
             ),
         });
         acts
+    }
+
+    /// Faz 29: motor, bu motorun yazdığı bir AÇICI (`GRID`) emrini yerleştirmeden
+    /// reddetti. Seviye haritadan çözülür ve kuyruğa geri konur; `on_bar` yeni
+    /// kimlikle yeniden yazar (bkz. `flush_pending_openers`).
+    pub fn requeue_open_order(&mut self, order_id: &str, side: dca_math::Side, qty: &Fraction) -> bool {
+        let Some(level) = self.order_level.get(order_id).copied() else { return false };
+        self.order_level.remove(order_id);
+        if level < self.level_armed.len() {
+            self.level_armed[level] = false;
+        }
+        self.pending_openers.push(PendingOpener { level, side, qty: qty.clone(), attempts: 0 });
+        true
+    }
+
+    /// Faz 29: kuyruktaki opener'ları yeniden yerleştir. Mesh kapalıysa
+    /// (`gate_open == false`) kuyruk temizlenir. `MAX_OPENER_RETRIES` denemeyi
+    /// aşan seviye bırakılır ve CRITICAL görünür kalır (sonsuz deneme yok).
+    fn flush_pending_openers(&mut self, acts: &mut Vec<Action>) {
+        let queued = std::mem::take(&mut self.pending_openers);
+        if !self.gate_open {
+            return;
+        }
+        for mut opener in queued {
+            if opener.level >= self.mesh.len() {
+                continue;
+            }
+            if opener.attempts >= MAX_OPENER_RETRIES {
+                acts.push(Action::Log {
+                    level: "CRITICAL",
+                    message: format!(
+                        "grid açıcı emri seviye {} için {MAX_OPENER_RETRIES} barda yerleştirilemedi — seviye askıya alındı (portföy kapısı / şalter / borsa limiti kontrol edin)",
+                        opener.level
+                    ),
+                });
+                continue;
+            }
+            opener.attempts += 1;
+            let p = self.mesh[opener.level].clone();
+            self.level_armed[opener.level] = true;
+            let id = order_id(&self.next_seq_id(), "GRID", (opener.level as u64) << 32);
+            self.order_level.insert(id.clone(), opener.level);
+            self.track_placed(&id);
+            acts.push(Action::PlaceLimit {
+                id,
+                side: opener.side,
+                price: p,
+                qty: opener.qty,
+                role: "GRID",
+            });
+        }
+    }
+
+    /// Faz 29 (denetim 2026-11-28): motor, bu motorun yazdığı bir closer
+    /// (`GRID_CLOSE`) emrinin borsaya kabul edilmediğini ya da venue'da
+    /// bulunamadığını bildirir. Emir id → seviye haritasından çözülür, kayıt
+    /// düşülür ve closer `on_bar`'da YENİ kimlikle yeniden yazılır.
+    /// opener/kayıtdışı id'ler için false döner (yan etki yok).
+    pub fn requeue_close_order(&mut self, order_id: &str, side: dca_math::Side, qty: &Fraction) -> bool {
+        let Some(level) = self.order_level.get(order_id).copied() else { return false };
+        self.order_level.remove(order_id);
+        if level < self.level_armed.len() {
+            self.level_armed[level] = false;
+        }
+        self.pending_closers.push(PendingCloser { level, side, qty: qty.clone() });
+        true
+    }
+
+    /// Faz 29: kuyruktaki closer'ları yeniden yerleştir. Mesh kapalıysa
+    /// (`gate_open == false`) kuyruk temizlenir — durmuş mesh'e kâr-alma
+    /// emri yazılmaz (bootstrap yeniden kurulunca yeni closer'lar gelir).
+    fn flush_pending_closers(&mut self, acts: &mut Vec<Action>) {
+        let queued = std::mem::take(&mut self.pending_closers);
+        if !self.gate_open {
+            return;
+        }
+        for closer in queued {
+            if closer.level >= self.mesh.len() {
+                continue;
+            }
+            let p = self.mesh[closer.level].clone();
+            self.level_armed[closer.level] = true;
+            let id = order_id(&self.next_seq_id(), "GRID_CLOSE", (closer.level as u64) << 32);
+            self.order_level.insert(id.clone(), closer.level);
+            self.track_placed(&id);
+            acts.push(Action::PlaceLimit {
+                id,
+                side: closer.side,
+                price: p,
+                qty: closer.qty,
+                role: "GRID_CLOSE",
+            });
+            acts.push(Action::Log {
+                level: "WARN",
+                message: format!(
+                    "grid closer seviye {} yeniden yerleştirildi (önceki emir borsaya kabul edilmedi / venue'da bulunamadı)",
+                    closer.level
+                ),
+            });
+        }
     }
 
     /// Read-only view of the full id → level map (backtest reconciliation).
@@ -200,6 +341,13 @@ impl GridEngine {
     /// Spot grids must acquire inventory before placing sells, so their upper
     /// levels are armed only after a buy opener fills and creates a close.
     /// Marks the start-condition gate as open (called only when the trigger passes).
+    ///
+    /// Faz 29 (denetim 2026-11-28): "spot" kuralı artık INFINITY_GRID'yi de
+    /// kapsıyor. Infinity Grid spot işliyor ama üst seviyelere envantersiz
+    /// SATIŞ açıcı koyuyordu; çekirdek bunu long pozisyon eklemesi sayıp
+    /// nakdi DÜŞÜRÜYOR ve pozisyonu BÜYÜTÜYORDU (ekonomik olarak ters —
+    /// canlı kanıt: t8-infinity tek dolumu "GRID Sell Add"). Spot'ta satış
+    /// yalnız dolmuş bir alımın closer'ı ya da M17 fazlalık satışı olabilir.
     pub fn bootstrap(&mut self, mark: &Fraction) -> Vec<Action> {
         self.gate_open = true;
         let mut acts = Vec::new();
@@ -210,7 +358,7 @@ impl GridEngine {
             .enumerate()
             .filter_map(|(idx, p)| {
                 let is_buy = dca_math::Fraction::cmp(p, mark) == std::cmp::Ordering::Less;
-                if !is_buy && self.kind == StrategyKind::SpotGrid {
+                if !is_buy && !self.kind.is_futures() {
                     return None;
                 }
                 let qty = dca_math::m02::qty_down(&notional_per_level.div(p).unwrap_or_else(|_| Fraction::zero()), &self.inst.step_size)
@@ -235,6 +383,10 @@ impl GridEngine {
     pub fn on_bar(&mut self, ctx: &BarContext) -> Vec<Action> {
         let mut acts = Vec::new();
         self.last_signal_met = ctx.signal_ok;
+        // Faz 29: yerleştirilememiş closer/opener'lar önce tazelenir (kâr-alma
+        // koruması ve seviye açıcıları açık pozisyon üzerinde yeniden kurulur).
+        self.flush_pending_closers(&mut acts);
+        self.flush_pending_openers(&mut acts);
         if matches!(self.kind, StrategyKind::SpotGrid | StrategyKind::FuturesGrid)
             && self.cfg.grid_trail
             && self.gate_open
@@ -294,8 +446,11 @@ impl GridEngine {
             acts.push(Action::CancelResting { id });
         }
         // 2) Harita ve seviye durumunu temizle — eski id → seviye eşleşmeleri
-        //    artık geçersiz (yarış dolumları bilinmeyen-id yoluna düşer).
+        // artık geçersiz (yarış dolumları bilinmeyen-id yoluna düşer).
         self.order_level.clear();
+        // Faz 29: kaydırılan mesh'te eski seviye closer/opener'ları geçersiz.
+        self.pending_closers.clear();
+        self.pending_openers.clear();
         // 3) Mesh'i kaydır ve tick hizala.
         for p in self.mesh.iter_mut() {
             *p = p.add(&shift).unwrap_or_else(|_| p.clone());
@@ -323,7 +478,19 @@ impl GridEngine {
     pub fn on_fill(&mut self, fill: &dca_kernel::FillRecord, level_of: impl Fn(&str) -> Option<usize>) -> Vec<Action> {
         let mut acts = Vec::new();
         let is_add = fill.kind == dca_kernel::OrderKind::Add;
-        let _ = self.mirror.apply_fill(&fill.fill_key, &fill.price, &fill.qty, is_add);
+        // Denetim 2026-12-30 (F-02): apply_fill sonucu zorunlu — yinelenen fill_key
+        // (Ok(false)) hiçbir yan etki üretmez; muhasebe reddi (Err) fail-closed durdurur.
+        match self.mirror.apply_fill(&fill.fill_key, &fill.price, &fill.qty, is_add) {
+            Ok(true) => {}
+            Ok(false) => return acts,
+            Err(e) => {
+                acts.push(Action::Log {
+                    level: "ERROR",
+                    message: format!("fill muhasebeye alınmadı: key={} hata={e} — yan etki üretilmedi", fill.fill_key),
+                });
+                return acts;
+            }
+        }
         self.cumulative_fees = self.cumulative_fees.add(&fill.fee).unwrap_or_else(|_| self.cumulative_fees.clone());
         let Some(idx) = level_of(&fill.order_id) else { return acts };
         if is_add {
@@ -409,7 +576,12 @@ impl GridEngine {
             trailing_peak: None,
             safety_triggered: 0,
             realized_gross: self.grid_profit.to_half_even_display(8),
-            cumulative_funding: self.cumulative_fees.to_half_even_display(8),
+            // Faz 29 (denetim 2026-11-28): `cumulativeFunding` alanına toplam
+            // KOMİSYON yazılıyordu (funding sanılırdı). Grid motorunun funding
+            // defteri yoktur (kernel stepper'da tutulur); komisyon kendi
+            // alanında raporlanır.
+            cumulative_funding: "0.00000000".into(),
+            cumulative_fees: Some(self.cumulative_fees.to_half_even_display(8)),
             deals_closed: self.deals_closed,
             wins: self.wins,
             losses: self.losses,
@@ -665,5 +837,252 @@ mod start_condition_tests {
         let offset_acts = tag.on_fill(&fill);
         assert_eq!(offset_acts.len(), 1, "EngineTag::on_fill must produce the grid closer");
         assert!(matches!(&offset_acts[0], Action::PlaceLimit { role: "GRID_CLOSE", .. }));
+    }
+}
+
+/// Faz 29 (denetim 2026-11-28): grid güvenlik düzeltmeleri.
+/// (a) spot/Infinity grid envantersiz satış açıcı koymaz (çekirdek bunu
+///     "long pozisyon ekle + nakit düşür" diye defterliyordu),
+/// (b) reddedilen/kaybolan closer yeniden yazılır (eski davranışta o seviye
+///     kâr-alma emrisiz açık kalıyordu),
+/// (c) snapshot komisyonu funding gibi göstermez.
+#[cfg(test)]
+mod grid_safety_tests {
+    use super::*;
+    use dca_kernel::{Bar, OrderKind};
+    use dca_math::Instrument;
+    use dca_risk::FillRealism;
+
+    fn cfg_of(kind: StrategyKind) -> BotConfig {
+        let mut cfg = BotConfig::default();
+        cfg.kind = kind;
+        cfg.base_order_size = "100".into();
+        cfg.grid_lower = Some("90".into());
+        cfg.grid_upper = Some("110".into());
+        cfg.grid_levels = Some(4);
+        cfg.grid_mode = Some("arithmetic".into());
+        cfg
+    }
+
+    fn mark(v: u64) -> Fraction {
+        Fraction::from_u64(v)
+    }
+
+    fn bar_ctx<'a>(bar: &'a Bar, m: Fraction) -> BarContext<'a> {
+        let qty: &'static Fraction = Box::leak(Box::new(Fraction::zero()));
+        let cash: &'static Fraction = Box::leak(Box::new(Fraction::from_u64(1_000_000)));
+        BarContext {
+            bar,
+            open: m.clone(),
+            high: m.clone(),
+            low: m.clone(),
+            close: m.clone(),
+            position_qty: qty,
+            position_avg: None,
+            cash,
+            mark: m,
+            signal_ok: None,
+            regime: None,
+            deal_open_blocked: false,
+        }
+    }
+
+    fn opener_fill(id: &str, price: &Fraction, qty: &Fraction) -> dca_kernel::FillRecord {
+        dca_kernel::FillRecord {
+            fill_key: format!("{id}-f"),
+            order_id: id.into(),
+            role: "GRID".into(),
+            side: dca_math::Side::Buy,
+            kind: OrderKind::Add,
+            price: price.clone(),
+            qty: qty.clone(),
+            fee: Fraction::zero(),
+            fee_role: dca_kernel::FeeRole::Maker,
+            realism: FillRealism::RestingTouch,
+            ts: 1,
+        }
+    }
+
+    fn grid(kind: StrategyKind) -> GridEngine {
+        GridEngine::new("gs", cfg_of(kind), Instrument::default(), &mark(100)).expect("grid engine")
+    }
+
+    /// Bootstrap'de ilk Buy opener'ı doldur → (closer id, closer fiyatı, qty).
+    fn open_first_pair(g: &mut GridEngine) -> (String, Fraction, Fraction) {
+        let acts = g.bootstrap(&mark(100));
+        let (id, price, qty) = acts
+            .iter()
+            .find_map(|a| match a {
+                Action::PlaceLimit { id, side: dca_math::Side::Buy, price, qty, .. } => {
+                    Some((id.clone(), price.clone(), qty.clone()))
+                }
+                _ => None,
+            })
+            .expect("buy opener");
+        let level = g.level_of(&id);
+        let close_acts = g.on_fill(&opener_fill(&id, &price, &qty), move |_| level);
+        match &close_acts[0] {
+            Action::PlaceLimit { id, side, price, qty, role } => {
+                assert_eq!(*role, "GRID_CLOSE");
+                assert_eq!(*side, dca_math::Side::Sell, "spot closer satıştır");
+                (id.clone(), price.clone(), qty.clone())
+            }
+            other => panic!("expected closer, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn infinity_grid_bootstrap_never_sells_unowned_inventory() {
+        // Canlı kanıtın regresyonu: t8-infinity tek dolumu "GRID Sell Add" idi.
+        let mut g = grid(StrategyKind::InfinityGrid);
+        let actions = g.bootstrap(&mark(100));
+        assert!(actions.iter().all(|action| matches!(action, Action::PlaceLimit { side: dca_math::Side::Buy, role: "GRID", .. })));
+        // Alt yarıda 2 alım seviyesi (90, 95 < 100); üst yarı (105, 110) boş kalır.
+        assert_eq!(actions.len(), 2, "yalnız mark altı seviyeler alım açıcı alır; got {actions:?}");
+    }
+
+    #[test]
+    fn futures_grid_still_places_sell_openers_above_mark() {
+        // Vadeli grid'in short açıcı tarafı bu düzeltmeden ETKİLENMEZ (tasarım
+        // kararı raporda ayrıca ele alındı) — davranışın değişmediğini kilitle.
+        let mut g = grid(StrategyKind::FuturesGrid);
+        let actions = g.bootstrap(&mark(100));
+        let buys = actions.iter().filter(|a| matches!(a, Action::PlaceLimit { side: dca_math::Side::Buy, .. })).count();
+        let sells = actions.iter().filter(|a| matches!(a, Action::PlaceLimit { side: dca_math::Side::Sell, .. })).count();
+        // Mesh 90/95/100/105/110; mark=100 → altta 2 alım, mark ve üstünde 3 satış.
+        assert_eq!((buys, sells), (2, 3));
+    }
+
+    #[test]
+    fn rejected_closer_is_requeued_and_rewritten_with_a_new_id() {
+        let mut g = grid(StrategyKind::SpotGrid);
+        let (first_id, first_price, qty) = open_first_pair(&mut g);
+        let level = g.level_of(&first_id).expect("closer resolves to a level");
+        assert_eq!(g.pending_closers.len(), 0);
+
+        // Motor: "closer borsaya kabul edilmedi".
+        assert!(g.requeue_close_order(&first_id, dca_math::Side::Sell, &qty));
+        assert!(g.level_of(&first_id).is_none(), "reddedilen id haritadan düşer");
+        assert_eq!(g.pending_closers.len(), 1);
+        // Opener olmayan / bilinmeyen id için yan etki yok.
+        assert!(!g.requeue_close_order("gs-999-GRID_CLOSE-0", dca_math::Side::Sell, &qty));
+
+        // Sonraki bar: closer YENİ kimlikle, AYNI seviye fiyatından yeniden yazılır.
+        let b = Bar { t: 2, o: "101".into(), h: "101".into(), l: "101".into(), c: "101".into(), v: "10".into() };
+        let acts = g.on_bar(&bar_ctx(&b, Fraction::from_u64(101)));
+        let closers: Vec<&Action> = acts
+            .iter()
+            .filter(|a| matches!(a, Action::PlaceLimit { role: "GRID_CLOSE", .. }))
+            .collect();
+        assert_eq!(closers.len(), 1, "tam olarak bir closer yeniden yazılır; got {acts:?}");
+        match closers[0] {
+            Action::PlaceLimit { id, side, price, qty: q, .. } => {
+                assert_ne!(*id, first_id, "yeniden deneme yeni emir kimliği kullanır");
+                assert_eq!(*side, dca_math::Side::Sell);
+                assert_eq!(*price, first_price, "aynı seviye fiyatı");
+                assert_eq!(*q, qty);
+                assert_eq!(g.level_of(id), Some(level));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert!(g.pending_closers.is_empty(), "kuyruk tüketilir");
+
+        // Kuyruk boşken on_bar closer üretmez (idempotent).
+        let acts2 = g.on_bar(&bar_ctx(&b, Fraction::from_u64(101)));
+        assert!(!acts2.iter().any(|a| matches!(a, Action::PlaceLimit { role: "GRID_CLOSE", .. })));
+    }
+
+    #[test]
+    fn pending_closers_are_dropped_when_mesh_is_halted() {
+        let mut g = grid(StrategyKind::SpotGrid);
+        let (first_id, _, qty) = open_first_pair(&mut g);
+        assert!(g.requeue_close_order(&first_id, dca_math::Side::Sell, &qty));
+
+        // Pine çıkışı / CLOSE_ALL / rollback: mesh durur.
+        let _ = g.halt_mesh();
+        assert!(!g.gate_open);
+        let b = Bar { t: 3, o: "99".into(), h: "99".into(), l: "99".into(), c: "99".into(), v: "10".into() };
+        let acts = g.on_bar(&bar_ctx(&b, Fraction::from_u64(99)));
+        assert!(
+            !acts.iter().any(|a| matches!(a, Action::PlaceLimit { role: "GRID_CLOSE", .. })),
+            "durmuş mesh'e closer yazılmaz; got {acts:?}"
+        );
+        assert!(g.pending_closers.is_empty());
+    }
+
+    #[test]
+    fn rejected_opener_is_requeued_rewritten_and_gives_up_after_limit() {
+        let mut g = grid(StrategyKind::SpotGrid);
+        let acts = g.bootstrap(&mark(100));
+        let (first_id, first_price, qty) = acts
+            .iter()
+            .find_map(|a| match a {
+                Action::PlaceLimit { id, side: dca_math::Side::Buy, price, qty, .. } => {
+                    Some((id.clone(), price.clone(), qty.clone()))
+                }
+                _ => None,
+            })
+            .expect("buy opener");
+        let level = g.level_of(&first_id).expect("opener level");
+
+        // Motor: "açıcı emir yerleştirilemedi" (şalter bastırması / portföy kapısı).
+        assert!(g.requeue_open_order(&first_id, dca_math::Side::Buy, &qty));
+        assert!(g.level_of(&first_id).is_none());
+        assert!(!g.requeue_open_order("gs-999-GRID-0", dca_math::Side::Buy, &qty), "bilinmeyen id");
+
+        // Sonraki bar: opener YENİ kimlikle, aynı seviye fiyatından yeniden yazılır.
+        let b = Bar { t: 2, o: "99".into(), h: "99".into(), l: "99".into(), c: "99".into(), v: "10".into() };
+        let acts = g.on_bar(&bar_ctx(&b, Fraction::from_u64(99)));
+        let openers: Vec<&Action> = acts
+            .iter()
+            .filter(|a| matches!(a, Action::PlaceLimit { role: "GRID", .. }))
+            .collect();
+        assert_eq!(openers.len(), 1, "tam olarak bir opener yeniden yazılır; got {acts:?}");
+        let second_id = match openers[0] {
+            Action::PlaceLimit { id, side, price, .. } => {
+                assert_ne!(*id, first_id);
+                assert_eq!(*side, dca_math::Side::Buy);
+                assert_eq!(*price, first_price);
+                id.clone()
+            }
+            other => panic!("unexpected {other:?}"),
+        };
+        assert_eq!(g.level_of(&second_id), Some(level));
+        assert!(g.pending_openers.is_empty());
+
+        // Sınır: art arda başarısız denemeler sonsuza sürmez — seviye askıya
+        // alınır ve CRITICAL görünür kalır.
+        assert!(g.requeue_open_order(&second_id, dca_math::Side::Buy, &qty));
+        g.pending_openers[0].attempts = MAX_OPENER_RETRIES;
+        let acts = g.on_bar(&bar_ctx(&b, Fraction::from_u64(99)));
+        assert!(!acts.iter().any(|a| matches!(a, Action::PlaceLimit { .. })), "sınır sonrası emir yok");
+        assert!(
+            acts.iter().any(|a| matches!(a, Action::Log { level: "CRITICAL", .. })),
+            "bırakılan seviye CRITICAL ile görünür; got {acts:?}"
+        );
+        assert!(g.pending_openers.is_empty());
+    }
+
+    #[test]
+    fn snapshot_reports_fees_separately_from_funding() {
+        let mut g = grid(StrategyKind::SpotGrid);
+        g.cumulative_fees = Fraction::from_decimal_str("1.25").unwrap();
+        let snap = g.snapshot();
+        assert_eq!(snap.cumulative_funding, "0.00000000", "funding alanına komisyon yazılmaz");
+        assert_eq!(snap.cumulative_fees.as_deref(), Some("1.25000000"));
+    }
+
+    #[test]
+    fn legacy_snapshot_without_pending_closers_deserializes() {
+        // Faz 29 öncesi snapshot'ta `pending_closers`/`pending_openers` alanları
+        // yok → boş kuyruklarla açılır.
+        let g = grid(StrategyKind::SpotGrid);
+        let mut json = serde_json::to_value(&g).unwrap();
+        json.as_object_mut().unwrap().remove("pending_closers");
+        json.as_object_mut().unwrap().remove("pending_openers");
+        let restored: GridEngine = serde_json::from_value(json).expect("legacy snapshot parses");
+        assert!(restored.pending_closers.is_empty());
+        assert!(restored.pending_openers.is_empty());
+        assert_eq!(restored.mesh.len(), g.mesh.len());
     }
 }

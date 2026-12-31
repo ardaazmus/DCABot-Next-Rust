@@ -440,13 +440,16 @@ impl DcaEngine {
         // silently open a deal WITHOUT its stop (create_bot validates; this is
         // the runtime backstop for restored/legacy snapshots).
         if let Some(sl_pct) = &self.cfg.stop_loss_pct {
+            // Denetim 2026-12-30 (F-18): compute_sl_for LONG'da SL ≥ 1'i reddeder —
+            // burada kabul edilirse deal sessizce SL'siz açılırdı. Sınır create_bot ile aynı.
+            let long = self.direction == Direction::Long;
             let sl_ok = Fraction::from_decimal_str(sl_pct)
-                .map(|v| v > Fraction::zero() && v <= Fraction::one())
+                .map(|v| v > Fraction::zero() && (if long { v < Fraction::one() } else { v <= Fraction::one() }))
                 .unwrap_or(false);
             if !sl_ok {
                 acts.push(Action::Log {
                     level: "ERROR",
-                    message: format!("deal açılamadı: config.stop_loss_pct '{sl_pct}' 0 < SL ≤ 1 aralığında değil — SL'siz deal açılmaz"),
+                    message: format!("deal açılamadı: config.stop_loss_pct '{sl_pct}' 0 < SL {} 1 aralığında değil — SL'siz deal açılmaz", if long { "<" } else { "≤" }),
                 });
                 self.invalid_config_bars += 1;
                 self.deal_seq -= 1;
@@ -650,6 +653,85 @@ impl DcaEngine {
             self.cfg.sizing_mode,
         ) {
             self.ladder = l;
+        }
+    }
+
+    /// Bekleyen safety emri sayısını `active_safety_orders`'a tamamla.
+    ///
+    /// Faz 17 (P1-16): top-up YERLEŞTİRME imleciyle ilerler — `filled_safety`
+    /// yalnız dolum sayacıdır; böylece L2 tahtadayken L2 tekrar yazılmaz
+    /// (çift emir yok).
+    ///
+    /// Faz 29 (denetim 2026-11-28): bu top-up artık yalnız safety DOLUMUNDA
+    /// değil, her `on_bar`'da (Open fazı) da çalışır. Eski akışta sayaç
+    /// `resting_safety` motor tarafından yerleştirilmeyen bir emri de
+    /// "tahtada" sayıyordu (KILL/FREEZE bastırması, portföy kapısı, kill-switch
+    /// iptali) ve bir daha hiç safety dolumu gelmediği için hiç yenilenmiyordu
+    /// — deal, merdiveni eksik kalıyordu. Sayaç doğru olduğu sürece bu çağrı
+    /// emir üretmez (idempotent).
+    fn top_up_safety(&mut self, acts: &mut Vec<Action>) {
+        let want = self.cfg.risk_policy.active_safety_orders.max(1) as usize;
+        while self.resting_safety < want && self.next_level_to_place < self.ladder.len() {
+            let lvl = self.ladder[self.next_level_to_place].clone();
+            let act = self.place_safety_order(&lvl);
+            if matches!(act, Action::PlaceLimit { .. }) {
+                self.resting_safety += 1;
+            }
+            acts.push(act);
+            self.next_level_to_place += 1;
+        }
+    }
+
+    /// Faz 29 (denetim 2026-11-28): motor BASE emrini YERLEŞTİRMEDEN reddetti
+    /// (şalter bastırması, portföy kapısı, sermaye kapısı). `try_open_deal`
+    /// fazı `BasePending`'e aldı ve `on_bar` o fazda yalnız dolum bekler —
+    /// geri alma yapılmazsa bot sonsuza kadar kilitli kalırdı. Faz `Idle`'a
+    /// döner; koşul düzelince sonraki bar yeniden denenebilir.
+    pub fn note_base_order_unplaced(&mut self) -> bool {
+        if self.phase != DcaPhase::BasePending {
+            return false;
+        }
+        self.phase = DcaPhase::Idle;
+        true
+    }
+
+    /// Faz 29 (denetim 2026-11-28): motor bir SAFETY emrini yerleştirmeden
+    /// reddetti. Sayaç ve yerleştirme imleci bir adım geri alınır ki aynı
+    /// seviye yeniden denenebilsin; aksi halde sayaç sahte "yerleşti" sayar
+    /// ve top-up hiç tetiklenmezdi.
+    pub fn note_safety_order_unplaced(&mut self) -> bool {
+        if self.phase != DcaPhase::Open || self.resting_safety == 0 {
+            return false;
+        }
+        self.resting_safety -= 1;
+        self.next_level_to_place = self.next_level_to_place.saturating_sub(1);
+        true
+    }
+
+    /// Faz 29 (denetim 2026-11-28): bu deal'in TAHTADAKİ TÜM safety emirleri
+    /// borsadan iptal edildi (kill-switch). Sayaç sıfırlanır, imleç ilk
+    /// DOLMAMIŞ seviyeye çekilir; `top_up_safety` merdiveni yeniden kurar.
+    /// Kısmi iptalde ÇAĞRILMAMALIDIR (kalan emirler çift yazılır) — çağıran
+    /// "hiç safety emri kalmadı" koşulunu doğrular.
+    pub fn note_all_safety_cancelled(&mut self) -> bool {
+        if self.phase != DcaPhase::Open || self.resting_safety == 0 {
+            return false;
+        }
+        self.resting_safety = 0;
+        self.next_level_to_place = self.filled_safety.min(self.ladder.len());
+        true
+    }
+
+    /// Faz 29 (denetim 2026-11-28): dinlenen TP emri borsaya kabul edilmedi ya
+    /// da venue'da bulunamadı. Kayıt düşülür; `on_bar` bir sonraki geçişte
+    /// `needs_replace` ile TP'yi YENİ kimlikle yeniden yazar. Kayıt durursa
+    /// strateji "TP tahtada" sanır ve deal TP'siz açık kalırdı.
+    pub fn forget_resting_tp(&mut self, order_id: &str) -> bool {
+        if self.resting_tp.as_ref().is_some_and(|rt| rt.order_id == order_id) {
+            self.resting_tp = None;
+            true
+        } else {
+            false
         }
     }
 
@@ -991,6 +1073,13 @@ impl DcaEngine {
                     self.manual_close_requested = false;
                     return acts;
                 }
+                // Faz 29 (denetim 2026-11-28): merdiven kendi kendini onarır —
+                // bekleyen safety sayısı politikanın istediğinin altındaysa
+                // (yerleştirilmeyen/iptal edilmiş emirler) eksik seviyeler
+                // burada yeniden yazılır. Sayaç tutarlıyken no-op'tur.
+                if !self.mirror.qty.is_zero() {
+                    self.top_up_safety(&mut acts);
+                }
             }
             DcaPhase::Closing => {
                 // Faz 21 (N-6): "Tümünü Kapat" Closing fazında da YENIDEN GÖNDERIM
@@ -1064,6 +1153,21 @@ impl DcaEngine {
     pub fn on_fill(&mut self, fill: &FillRecord) -> Vec<Action> {
         let mut acts = Vec::new();
         let is_add = fill.kind == OrderKind::Add;
+        let before_qty = self.mirror.qty.clone();
+        // Denetim 2026-12-30 (F-02): apply_fill sonucu zorunludur — yinelenen fill_key
+        // (Ok(false)) HİÇBİR yan etki üretmez; muhasebe reddi (Err) fail-closed durdurur.
+        // Eski kod sonucu `let _` ile atıyor; sayaç/ücret artışı ve emir üretimi sürüyordu.
+        match self.mirror.apply_fill(&fill.fill_key, &fill.price, &fill.qty, is_add) {
+            Ok(true) => {}
+            Ok(false) => return acts,
+            Err(e) => {
+                acts.push(Action::Log {
+                    level: "ERROR",
+                    message: format!("fill muhasebeye alınmadı: key={} hata={e} — yan etki üretilmedi", fill.fill_key),
+                });
+                return acts;
+            }
+        }
         if fill.role == "SAFETY" {
             // ".m{n}" konsolide dolum sayacı on_fill SAFETY kolunda işlenir;
             // burada yalnız ham fill sayacı tutulur.
@@ -1075,10 +1179,6 @@ impl DcaEngine {
             .deal_fees
             .add(&fill.fee)
             .unwrap_or_else(|_| self.deal_fees.clone());
-        let before_qty = self.mirror.qty.clone();
-        let _ = self
-            .mirror
-            .apply_fill(&fill.fill_key, &fill.price, &fill.qty, is_add);
 
         // Track deal completion via closing fills
         if !is_add {
@@ -1111,18 +1211,7 @@ impl DcaEngine {
             // n bekleyen emir tek dolumda tükendi → bekleyen sayacı n kadar düşer.
             self.resting_safety = self.resting_safety.saturating_sub(merged_levels);
             // Top-up: bekleyen sayısını policy.active_safety_orders'a tamamla.
-            let want = self.cfg.risk_policy.active_safety_orders.max(1) as usize;
-            // Faz 17 (P1-16): top-up YERLEŞTİRME imleciyle —  yalnız
-            // dolum sayacı; böylece L2 tahtadayken L2 tekrar yazılmaz (çift emir yok).
-            while self.resting_safety < want && self.next_level_to_place < self.ladder.len() {
-                let lvl = self.ladder[self.next_level_to_place].clone();
-                let act = self.place_safety_order(&lvl);
-                if matches!(act, Action::PlaceLimit { .. }) {
-                    self.resting_safety += 1;
-                }
-                acts.push(act);
-                self.next_level_to_place += 1;
-            }
+            self.top_up_safety(&mut acts);
             // TP/SL recomputation after each fill (WAC changed). Replace the
             // resting TP immediately so it cannot retain the old close qty.
             let q = self.mirror.qty.clone();
@@ -1320,6 +1409,7 @@ impl DcaEngine {
             // mirror deal-başı olduğundan artık raporlanmaz.
             realized_gross: self.cum_realized_gross.to_half_even_display(8),
             cumulative_funding: self.funding.to_half_even_display(8),
+            cumulative_fees: None,
             deals_closed: self.deals_closed,
             wins: self.wins,
             losses: self.losses,
@@ -2497,5 +2587,214 @@ mod m17_realized_ledger_tests {
             e.deals_closed, 1,
             "force_liquidate on_fill sonrası deals_closed'ı ikinci kez artırmamalı"
         );
+    }
+}
+
+/// Faz 29 (denetim 2026-11-28): motor ↔ strateji "emir yerleşmedi" anlaşması.
+/// Eski davranışta strateji, motorun yerleştirMEdiği BASE/SAFETY emrini
+/// "verildi" sanıyordu: BasePending'de sonsuz kilit, eksik merdiven,
+/// TP'siz açık deal. Bu testler geri-alma kancalarını kilitler.
+#[cfg(test)]
+mod unplaced_order_rollback_tests {
+    use super::*;
+    use dca_kernel::{Bar, OrderKind};
+    use dca_math::{Instrument, Side};
+    use dca_risk::FillRealism;
+
+    fn bar(t: i64, c: &str) -> Bar {
+        Bar { t, o: c.into(), h: c.into(), l: c.into(), c: c.into(), v: "10".into() }
+    }
+
+    fn ctx<'a>(bar: &'a Bar, close: Fraction) -> BarContext<'a> {
+        let qty: &'static Fraction = Box::leak(Box::new(Fraction::zero()));
+        let cash: &'static Fraction = Box::leak(Box::new(Fraction::from_u64(1_000_000)));
+        BarContext {
+            bar,
+            open: close.clone(),
+            high: close.clone(),
+            low: close.clone(),
+            close: close.clone(),
+            position_qty: qty,
+            position_avg: None,
+            cash,
+            mark: close,
+            signal_ok: None,
+            regime: None,
+            deal_open_blocked: false,
+        }
+    }
+
+    fn fill(id: &str, role: &str, side: Side, kind: OrderKind, price: &str, qty: &str, ts: i64) -> FillRecord {
+        FillRecord {
+            fill_key: format!("{id}-{ts}"),
+            order_id: id.to_string(),
+            role: role.to_string(),
+            side,
+            kind,
+            price: Fraction::from_decimal_str(price).unwrap(),
+            qty: Fraction::from_decimal_str(qty).unwrap(),
+            fee: Fraction::zero(),
+            fee_role: dca_kernel::FeeRole::Taker,
+            realism: FillRealism::MarketableTaker,
+            ts,
+        }
+    }
+
+    fn engine(active_safety: u32) -> DcaEngine {
+        let mut cfg = BotConfig::default();
+        cfg.risk_policy.active_safety_orders = active_safety;
+        DcaEngine::new("t-rb", cfg, Instrument::default()).expect("engine")
+    }
+
+    /// Deal aç: BASE emrini bul, doldur, Open fazına geç. (base_id, t) döner.
+    fn open_deal(e: &mut DcaEngine, px: &str, t: i64) -> String {
+        let pxv = Fraction::from_decimal_str(px).unwrap();
+        let acts = e.on_bar(&ctx(&bar(t, px), pxv));
+        let base_id = acts
+            .iter()
+            .find_map(|a| match a {
+                Action::PlaceMarket { id, role: "BASE", .. } => Some(id.clone()),
+                _ => None,
+            })
+            .expect("base order");
+        e.on_fill(&fill(&base_id, "BASE", Side::Buy, OrderKind::Add, px, "1", t));
+        assert_eq!(e.phase, DcaPhase::Open);
+        base_id
+    }
+
+    fn safety_ids(acts: &[Action]) -> Vec<String> {
+        acts.iter()
+            .filter_map(|a| match a {
+                Action::PlaceLimit { id, role: "SAFETY", .. } => Some(id.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn tp_id(acts: &[Action]) -> Option<String> {
+        acts.iter().find_map(|a| match a {
+            Action::PlaceLimit { id, role: "TP", .. } => Some(id.clone()),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn unplaced_base_order_releases_base_pending_and_deal_retries() {
+        let mut e = engine(1);
+        let px = Fraction::from_decimal_str("100").unwrap();
+        let acts = e.on_bar(&ctx(&bar(1_000, "100"), px.clone()));
+        assert!(matches!(acts[..], [Action::PlaceMarket { role: "BASE", .. }, Action::Log { .. }]));
+        assert_eq!(e.phase, DcaPhase::BasePending);
+
+        // Motor emri yerleştirmeden reddetti → faz geri alınır.
+        assert!(e.note_base_order_unplaced(), "BasePending geri alınmalıydı");
+        assert_eq!(e.phase, DcaPhase::Idle);
+        assert!(!e.note_base_order_unplaced(), "Idle'da ikinci geri alma no-op");
+
+        // Koşul hâlâ uygun: sonraki bar deal'ı YENİDEN dener (eski davranışta
+        // BasePending'de sonsuza kadar beklerdi).
+        let acts = e.on_bar(&ctx(&bar(2_000, "100"), px));
+        assert_eq!(safety_ids(&acts).len(), 0, "deal yokken safety yazılmaz");
+        assert!(
+            acts.iter().any(|a| matches!(a, Action::PlaceMarket { role: "BASE", .. })),
+            "deal yeniden denenmeli"
+        );
+        assert_eq!(e.phase, DcaPhase::BasePending);
+    }
+
+    #[test]
+    fn unplaced_safety_order_restores_counter_and_cursor_same_level_retried() {
+        let mut e = engine(2);
+        open_deal(&mut e, "100", 1_000);
+        assert_eq!(e.resting_safety, 2);
+        assert_eq!(e.next_level_to_place, 2);
+        let l2_price = e.ladder[1].price.clone();
+
+        // L2 borsaya kabul edilmedi → sayaç 1, imleç bir adım geri.
+        assert!(e.note_safety_order_unplaced());
+        assert_eq!(e.resting_safety, 1);
+        assert_eq!(e.next_level_to_place, 1);
+
+        // on_bar top-up: eksik olan AYNI seviye (L2) yeniden yazılır.
+        let px = Fraction::from_decimal_str("100").unwrap();
+        let acts = e.on_bar(&ctx(&bar(2_000, "100"), px));
+        let ids = safety_ids(&acts);
+        assert_eq!(ids.len(), 1, "top-up tam olarak bir safety emri üretir; got {acts:?}");
+        assert_eq!(e.resting_safety, 2);
+        assert_eq!(e.next_level_to_place, 2);
+        let replanned = acts.iter().find_map(|a| match a {
+            Action::PlaceLimit { price, role: "SAFETY", .. } => Some(price.clone()),
+            _ => None,
+        });
+        assert_eq!(replanned, Some(l2_price), "aynı (L2) seviye yeniden denendi");
+    }
+
+    #[test]
+    fn cancelled_safety_ladder_is_rebuilt_from_first_unfilled_level() {
+        let mut e = engine(2);
+        open_deal(&mut e, "100", 1_000);
+        let (l1, l2) = (e.ladder[0].price.clone(), e.ladder[1].price.clone());
+
+        // Kill-switch tahtadaki TÜM safety emirlerini iptal etti.
+        assert!(e.note_all_safety_cancelled());
+        assert_eq!(e.resting_safety, 0);
+        assert_eq!(e.next_level_to_place, 0);
+
+        // Şalter kalktı → sonraki bar merdiven L1'den itibaren yeniden kurulur
+        // (eski davranışta sayaç 2'de takılı kalır, hiçbir safety yeniden gelmezdi).
+        let px = Fraction::from_decimal_str("100").unwrap();
+        let acts = e.on_bar(&ctx(&bar(2_000, "100"), px.clone()));
+        let prices: Vec<Fraction> = acts
+            .iter()
+            .filter_map(|a| match a {
+                Action::PlaceLimit { price, role: "SAFETY", .. } => Some(price.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(prices, vec![l1, l2]);
+        assert_eq!(e.resting_safety, 2);
+
+        // Merdiven tamamlandıktan sonra on_bar top-up no-op (idempotent).
+        let acts = e.on_bar(&ctx(&bar(3_000, "100"), px));
+        assert!(safety_ids(&acts).is_empty(), "tam merdivende ek safety yazılmaz");
+    }
+
+    #[test]
+    fn top_up_refuses_to_arm_ladder_when_position_is_flat() {
+        let mut e = engine(2);
+        open_deal(&mut e, "100", 1_000);
+        // Deal dışı bir tutarsızlık: faz Open ama pozisyon yok → top-up yazmamalı.
+        e.mirror.qty = Fraction::zero();
+        let px = Fraction::from_decimal_str("100").unwrap();
+        let acts = e.on_bar(&ctx(&bar(2_000, "100"), px));
+        assert!(safety_ids(&acts).is_empty(), "flat pozisyonda safety yerleştirilmez");
+    }
+
+    #[test]
+    fn forgotten_resting_tp_is_replaced_with_a_fresh_order_id() {
+        let mut e = engine(1);
+        open_deal(&mut e, "100", 1_000);
+        let px = Fraction::from_decimal_str("100").unwrap();
+        let acts = e.on_bar(&ctx(&bar(2_000, "100"), px.clone()));
+        let first = tp_id(&acts).expect("TP ilk on_bar'da yerleştirilir");
+        assert!(e.resting_tp.is_some());
+
+        // Kontrol: kayıt dururken strateji TP'yi yeniden ÜRETMEZ (eski kilitlenme).
+        let acts = e.on_bar(&ctx(&bar(3_000, "100"), px.clone()));
+        assert!(tp_id(&acts).is_none(), "mevcut TP kaydı varken çift TP yazılmaz");
+
+        // Motor: "bu TP borsaya kabul edilmedi / venue'da yok".
+        assert!(e.forget_resting_tp(&first));
+        assert!(e.resting_tp.is_none());
+        assert!(!e.forget_resting_tp(&first), "ikinci kez unutma no-op");
+        assert!(!e.forget_resting_tp("t-rb-TPL-999"), "yabancı id dokunulmaz");
+
+        // Sonraki bar TP YENİ kimlikle yeniden yazılır (faz Open kalır; retry
+        // yalnız Closing'de vardı — Open'daki deal TP'siz kalıyordu).
+        let acts = e.on_bar(&ctx(&bar(4_000, "100"), px));
+        let second = tp_id(&acts).expect("TP yeniden yerleştirilir");
+        assert_ne!(second, first, "yeniden deneme yeni emir kimliği kullanır");
+        assert_eq!(e.resting_tp.as_ref().map(|rt| rt.order_id.clone()), Some(second));
+        assert_eq!(e.phase, DcaPhase::Open);
     }
 }

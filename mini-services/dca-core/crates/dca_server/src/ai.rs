@@ -304,11 +304,29 @@ pub(crate) struct ResolvedCall {
 
 /// SEC-FIND-04: SSRF koruması — harici ve yerel AI URL doğrulaması.
 pub fn validate_ai_base_url(url: &str, provider_id: &str) -> Result<String, String> {
+    validate_https_url(url, provider_id, false)
+}
+
+/// Webhook kimlik doğrulama token'ları sıkça query ile taşınır. AI base URL
+/// kuralı query'yi reddetmeye devam eder; webhook, aynı public-HTTPS/SSRF
+/// sınırlarını koruyarak yalnız query parametrelerine izin verir.
+fn validate_external_webhook_url(url: &str) -> Result<String, String> {
+    validate_https_url(url, "external-webhook", true)
+}
+
+fn validate_https_url(url: &str, provider_id: &str, allow_query: bool) -> Result<String, String> {
     let parsed = reqwest::Url::parse(url).map_err(|e| format!("geçersiz base_url: {e}"))?;
     let scheme = parsed.scheme();
     let host = parsed.host_str().ok_or_else(|| "URL ana makine içermiyor".to_string())?;
-    if !parsed.username().is_empty() || parsed.password().is_some() || parsed.query().is_some() || parsed.fragment().is_some() {
-        return Err("güvenlik kuralı: URL kimlik bilgisi, sorgu veya fragment içeremez".into());
+    if !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || (!allow_query && parsed.query().is_some())
+        || parsed.fragment().is_some()
+    {
+        return Err(
+            "güvenlik kuralı: URL kimlik bilgisi veya izin verilmeyen query/fragment içeremez"
+                .into(),
+        );
     }
 
     if provider_id == "ollama" {
@@ -351,7 +369,11 @@ pub fn validate_ai_base_url(url: &str, provider_id: &str) -> Result<String, Stri
         return Err("güvenlik kuralı: dahili ana makine adlarına istek yapılamaz (SSRF koruması)".into());
     }
 
-    Ok(parsed.as_str().trim_end_matches('/').to_string())
+    if allow_query {
+        Ok(parsed.to_string())
+    } else {
+        Ok(parsed.as_str().trim_end_matches('/').to_string())
+    }
 }
 
 fn parse_ip_host(host: &str) -> Option<IpAddr> {
@@ -407,10 +429,27 @@ fn is_public_ipv4(ip: Ipv4Addr) -> bool {
 }
 
 async fn checked_ai_client(base_url: &str, provider_id: &str) -> Result<reqwest::Client, String> {
-    let normalized = validate_ai_base_url(base_url, provider_id)?;
-    let parsed = reqwest::Url::parse(&normalized).map_err(|_| "geçersiz AI sağlayıcı URL'si".to_string())?;
-    let host = parsed.host_str().ok_or_else(|| "AI sağlayıcı ana makinesi eksik".to_string())?;
-    let port = parsed.port_or_known_default().ok_or_else(|| "AI sağlayıcı portu eksik".to_string())?;
+    checked_url_client(base_url, provider_id, false).await
+}
+
+async fn checked_url_client(
+    url: &str,
+    provider_id: &str,
+    allow_query: bool,
+) -> Result<reqwest::Client, String> {
+    let normalized = if allow_query {
+        validate_external_webhook_url(url)?
+    } else {
+        validate_ai_base_url(url, provider_id)?
+    };
+    let parsed =
+        reqwest::Url::parse(&normalized).map_err(|_| "geçersiz AI sağlayıcı URL'si".to_string())?;
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| "AI sağlayıcı ana makinesi eksik".to_string())?;
+    let port = parsed
+        .port_or_known_default()
+        .ok_or_else(|| "AI sağlayıcı portu eksik".to_string())?;
     let literal_ip = parse_ip_host(host);
     let addresses: Vec<SocketAddr> = if let Some(ip) = literal_ip {
         vec![SocketAddr::new(ip, port)]
@@ -445,10 +484,8 @@ async fn checked_ai_client(base_url: &str, provider_id: &str) -> Result<reqwest:
 /// Build a pinned, public HTTPS client for operator-configured outbound
 /// notification webhooks. This shares the AI SSRF policy without permitting
 /// the loopback-only Ollama exception.
-pub(crate) async fn checked_external_https_client(
-    url: &str,
-) -> Result<reqwest::Client, String> {
-    checked_ai_client(url, "external-webhook").await
+pub(crate) async fn checked_external_https_client(url: &str) -> Result<reqwest::Client, String> {
+    checked_url_client(url, "external-webhook", true).await
 }
 
 pub(crate) fn resolve_call(cfg: Option<&AiCallConfig>) -> Result<ResolvedCall, String> {
@@ -705,7 +742,14 @@ pub async fn ai_diagnose(State(app): State<Arc<AppState>>, Json(body): Json<Diag
     let ctx = json!({"traceWaterfall": waterfall, "errorGlossary": gloss, "newsSentiment": news_summary});
     let mut ctx_s = ctx.to_string();
     if ctx_s.len() > 9000 {
-        ctx_s.truncate(9000);
+        // Denetim 2026-12-30 (F-26): String::truncate karakter sınırına denk gelmeyen
+        // uzunlukta PANİKLER; haber özeti Türkçe (2 baytlı) karakterler taşıdığı için
+        // kesim sınırını önce bir char sınırına kadar geri çek.
+        let mut cut = 9000;
+        while !ctx_s.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        ctx_s.truncate(cut);
     }
     let user = format!("Aşağıdaki iz şelalesini analiz et ve TAM 3 madde üret. Biçim:\n1. Ne Oldu: <zaman ve sembol + ölçülen değer>\n2. Neden: <kapı/kural + hangi eşikle kısıldı veya geçti>\n3. Tavsiye: <operasyonel gözlem — müdahale gerekip gerekmediği>\n\nBAĞLAM:\n{ctx_s}");
     match call_provider(&app, &rc, SYSTEM_PROMPT, &user, &[]).await {
@@ -1000,5 +1044,42 @@ mod ai_tests {
         );
         assert!(validate_ai_base_url("http://external-evil.com:11434", "ollama").is_err());
         assert!(validate_ai_base_url("http://192.168.1.50:11434", "ollama").is_err());
+    }
+
+    #[test]
+    fn external_webhook_accepts_query_auth_without_weakening_ssrf_guards() {
+        let webhook = "https://hooks.example.com/dca?token=a%2Fb&team=ops";
+        assert_eq!(validate_external_webhook_url(webhook).unwrap(), webhook);
+        assert!(validate_ai_base_url(webhook, "openai").is_err());
+
+        assert!(validate_external_webhook_url("http://hooks.example.com/dca?token=x").is_err());
+        assert!(validate_external_webhook_url("https://127.0.0.1/dca?token=x").is_err());
+        assert!(
+            validate_external_webhook_url("https://metadata.google.internal/dca?token=x").is_err()
+        );
+        assert!(
+            validate_external_webhook_url("https://user:pass@hooks.example.com/dca?token=x")
+                .is_err()
+        );
+        assert!(
+            validate_external_webhook_url("https://hooks.example.com/dca?token=x#fragment")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn untrusted_raw_value_json_still_obeys_nesting_limit() {
+        // RUSTSEC-2026-0650's RawValue sentinel must not reset the parser's
+        // nesting limit. Four layers create a small payload but exceed the
+        // supported depth when each raw value is parsed.
+        let mut nested = "1".to_string();
+        for _ in 0..4 {
+            let text = format!("{}{}{}", "[".repeat(120), nested, "]".repeat(120))
+                .replace('\\', "\\u005c")
+                .replace('"', "\\u0022");
+            nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+        }
+        assert!(nested.len() < 1_000_000);
+        assert!(serde_json::from_str::<serde_json::Value>(&nested).is_err());
     }
 }

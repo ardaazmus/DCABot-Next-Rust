@@ -1896,7 +1896,9 @@ async fn health(State(app): State<Arc<AppState>>) -> Json<Value> {
         "readiness": {
             "db": if db_ok { "ok" } else { "ERR" },
             "lastTickMs": last_tick_ms,
-            "lastTickAgeS": (now - last_tick_ms) / 1000,
+            // Denetim 2026-12-30: henüz hiç tick yoksa (last_tick_ms=0) yaş hesaplanmaz —
+            // eskiden (now-0)/1000 ≈ 1.79e9 raporlanırdı.
+            "lastTickAgeS": if last_tick_ms == 0 { Value::Null } else { Value::from((now - last_tick_ms) / 1000) },
             "activeBots": active_bots,
             "totalBots": total_bots,
             "note": "lastTickAgeS > 60 ve aktif bot varsa supervisor hattı takılmış olabilir",
@@ -1984,9 +1986,9 @@ async fn summary(State(app): State<Arc<AppState>>) -> Json<Value> {
     // Faz 13 dilim 2: özet, anlık görüntü önbelleğinden hesaplanır — venue
     // yavaşken Fleet/Özet istekleri runtime kilidini beklemez. Cache boşsa
     // (yeni boot) eski kilitli yol dürüst fallback.
-    let cache = app.ui_cache.lock().await;
+        let cache = app.ui_cache.lock().await;
     if !cache.is_empty() {
-        let out = summarize_from_cache(&cache);
+        let out = summarize_from_cache(&cache, app.started_at);
         drop(cache);
         return Json(out);
     }
@@ -1997,6 +1999,7 @@ async fn summary(State(app): State<Arc<AppState>>) -> Json<Value> {
 /// Cache-anlık görüntülerinden özet agregasyonu (frontend sözleşmesi aynen).
 fn summarize_from_cache(
     cache: &std::collections::HashMap<String, serde_json::Value>,
+    started_at_ms: i64,
 ) -> serde_json::Value {
     use dca_math::fraction::Fraction;
     let mut total_equity = Fraction::zero();
@@ -2093,7 +2096,8 @@ fn summarize_from_cache(
         "longExposure": long_exp.to_string(),
         "shortExposure": short_exp.to_string(),
         "allocation": allocation_json,
-        "engineUptimeS": 0,
+        // Denetim 2026-12-30 (F-28): eskiden sabit 0 dönüyordu.
+        "engineUptimeS": ((state::now_ms() - started_at_ms) / 1000),
     })
 }
 
@@ -2378,9 +2382,15 @@ async fn create_bot(
         }
     }
     if let Some(sl) = &cfg.stop_loss_pct {
+        // Denetim 2026-12-30 (F-18): compute_sl_for LONG'da SL ≥ 1'i reddeder; burada kabul
+        // edilirse deal sessizce SL'siz açılırdı. Long için üst sınır 1'in altındadır.
+        let long = matches!(cfg.kind.direction(), Some(dca_math::Direction::Long));
         match Fraction::from_decimal_str(sl) {
-            Ok(v) if v > Fraction::zero() && v <= Fraction::one() => {}
-            _ => return Err(err422(format!("config.stop_loss_pct: '{sl}' 0 < SL ≤ 1 (yüzde olarak) aralığında olmalı — geçersiz SL sessizce devre dışı bırakılamaz"))),
+            Ok(v) if v > Fraction::zero() && (if long { v < Fraction::one() } else { v <= Fraction::one() }) => {}
+            _ => return Err(err422(format!(
+                "config.stop_loss_pct: '{sl}' 0 < SL {} 1 (yüzde olarak) aralığında olmalı — geçersiz SL sessizce devre dışı bırakılamaz",
+                if long { "<" } else { "≤" }
+            ))),
         }
     }
     // Faz 21 (P0-11): ÜST SINIRLAR — sınırsız max_safety_orders / grid_levels
@@ -5488,14 +5498,29 @@ async fn selfcheck(
         } else {
             let t = std::time::Instant::now();
             match app.okx.key_permissions(&creds).await {
-                Ok(p) => push!(
-                    22,
-                    "İmza/OKX",
-                    "Anahtar + passphrase",
-                    "PASS",
-                    p.note.chars().take(120).collect::<String>(),
-                    t.elapsed().as_millis() as u64
-                ),
+                Ok(p) => {
+                    // Denetim 2026-12-30 (F-04): Bybit/Binance ile aynı fail-closed kapısı —
+                    // çekim yetkili veya salt-okunur anahtar "PASS" olarak gizlenemez.
+                    if p.can_withdraw {
+                        hard_fail = true;
+                    }
+                    let status = if p.can_withdraw || p.read_only { "FAIL" } else { "PASS" };
+                    let detail = if p.can_withdraw {
+                        "canWithdraw AÇIK — anahtarı derhal değiştirin".to_string()
+                    } else if p.read_only {
+                        "anahtar read-only — trade yetkisi yok".to_string()
+                    } else {
+                        p.note.chars().take(120).collect::<String>()
+                    };
+                    push!(
+                        22,
+                        "İmza/OKX",
+                        "Anahtar + passphrase",
+                        status,
+                        detail,
+                        t.elapsed().as_millis() as u64
+                    );
+                }
                 Err(e) => push!(
                     22,
                     "İmza/OKX",
@@ -7291,63 +7316,118 @@ async fn sse_handler(
             )));
         }
     }
-    let stream = async_stream_wrapper(rx, app.clone(), last_event_id);
+    let stream = async_stream_wrapper(rx, last_event_id);
     let replay_stream = futures_util::stream::iter(replay);
     Sse::new(futures_util::stream::select(replay_stream, stream)).keep_alive(KeepAlive::default())
 }
 
+const SSE_PING_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
+
+enum SseStreamInput {
+    Event(SseEvent),
+    Ping,
+    Lagged(u64),
+    Closed,
+}
+
+async fn next_sse_stream_input(
+    rx: &mut tokio::sync::broadcast::Receiver<SseEvent>,
+    last_ping: &mut tokio::time::Instant,
+) -> SseStreamInput {
+    let deadline = *last_ping + SSE_PING_INTERVAL;
+    if tokio::time::Instant::now() >= deadline {
+        *last_ping = tokio::time::Instant::now();
+        return SseStreamInput::Ping;
+    }
+
+    tokio::select! {
+        received = rx.recv() => match received {
+            Ok(event) => SseStreamInput::Event(event),
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                SseStreamInput::Lagged(skipped)
+            }
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => SseStreamInput::Closed,
+        },
+        _ = tokio::time::sleep_until(deadline) => {
+            *last_ping = tokio::time::Instant::now();
+            SseStreamInput::Ping
+        }
+    }
+}
+
 fn async_stream_wrapper(
     rx: tokio::sync::broadcast::Receiver<SseEvent>,
-    app: Arc<AppState>,
     last_event_id: Option<i64>,
 ) -> impl futures_util::Stream<Item = Result<Event, Infallible>> {
-    // Faz 22 (P2-8 kalanı): PING olay-sayacı yerine ZAMAN tabanlıdır —
-    // sessiz dönemlerde de sabit aralıkla atar (15 sn), olay patlamasında
-    // spam üretmez.
+    // 15 saniyede bir PING; recv ile timer birlikte poll edildiğinden sessiz
+    // dönemde de istemciye heartbeat ulaşır.
     let seq_start = last_event_id.unwrap_or(0);
     futures_util::stream::unfold(
         (
             rx,
-            app,
             seq_start as u64,
-            std::time::Instant::now() - std::time::Duration::from_secs(15),
+            tokio::time::Instant::now() - SSE_PING_INTERVAL,
         ),
-        |(mut rx, app, mut n, mut last_ping)| async move {
-            loop {
-                if last_ping.elapsed() >= std::time::Duration::from_secs(15) {
-                    last_ping = std::time::Instant::now();
+        |(mut rx, mut n, mut last_ping)| async move {
+            match next_sse_stream_input(&mut rx, &mut last_ping).await {
+                SseStreamInput::Ping => {
                     n += 1;
-                    return Some((
+                    Some((
                         Ok(Event::default().id(n.to_string()).event("PING").data("1")),
-                        (rx, app, n, last_ping),
-                    ));
+                        (rx, n, last_ping),
+                    ))
                 }
-                n += 1;
-                match rx.recv().await {
-                    Ok(ev) => {
-                        let e = Event::default()
-                            .id(n.to_string())
-                            .event(ev.event)
-                            .data(ev.data);
-                        return Some((Ok(e), (rx, app, n, last_ping)));
-                    }
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
-                        // Faz 21 (P2-8): Lagged artık SESSİZ değil — istemciye açık
-                        // LOG olayı düşer; UI "veri tazeliği" rozetinde fark edilir
-                        // ve istemci kendi polling'iyle telafi eder.
-                        let msg = format!("SSE akışı {skipped} olay kaçırdı (yavaş tüketici) — polling telafi eder");
-                        return Some((
-                        Ok(Event::default()
-                            .event("LOG")
-                            .data(serde_json::json!({"level": "WARN", "message": msg, "ts": crate::state::now_ms()}).to_string())),
-                        (rx, app, n, last_ping),
-                    ));
-                    }
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+                SseStreamInput::Event(ev) => {
+                    n += 1;
+                    let e = Event::default()
+                        .id(n.to_string())
+                        .event(ev.event)
+                        .data(ev.data);
+                    Some((Ok(e), (rx, n, last_ping)))
                 }
+                SseStreamInput::Lagged(skipped) => {
+                    n += 1;
+                    // Faz 21 (P2-8): Lagged artık SESSİZ değil — istemciye açık
+                    // LOG olayı düşer; UI "veri tazeliği" rozetinde fark edilir
+                    // ve istemci kendi polling'iyle telafi eder.
+                    let msg = format!(
+                        "SSE akışı {skipped} olay kaçırdı (yavaş tüketici) — polling telafi eder"
+                    );
+                    Some((
+                        Ok(Event::default().event("LOG").data(
+                            serde_json::json!({
+                                "level": "WARN",
+                                "message": msg,
+                                "ts": crate::state::now_ms(),
+                            })
+                            .to_string(),
+                        )),
+                        (rx, n, last_ping),
+                    ))
+                }
+                SseStreamInput::Closed => None,
             }
         },
     )
+}
+
+#[cfg(test)]
+mod sse_stream_tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn idle_sse_stream_input_emits_a_ping_at_the_deadline() {
+        let (_tx, mut rx) = tokio::sync::broadcast::channel(4);
+        let task = tokio::spawn(async move {
+            let mut last_ping = tokio::time::Instant::now();
+            next_sse_stream_input(&mut rx, &mut last_ping).await
+        });
+
+        // Let the receiver register its timer before advancing virtual time.
+        tokio::task::yield_now().await;
+        tokio::time::advance(SSE_PING_INTERVAL).await;
+        assert!(matches!(task.await.unwrap(), SseStreamInput::Ping));
+    }
 }
 
 #[cfg(test)]

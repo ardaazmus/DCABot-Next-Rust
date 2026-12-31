@@ -178,13 +178,20 @@ pub(crate) async fn calc_grid(Json(req): Json<GridCalcReq>) -> Result<axum::resp
     let tick = match fr(&req.tick_size) { Ok(x) => x, Err(r) => return Err(r) };
     let step = match fr(&req.step_size) { Ok(x) => x, Err(r) => return Err(r) };
     let maker = match fr(&req.maker_fee) { Ok(x) => x, Err(r) => return Err(r) };
+    let taker = match fr(&req.taker_fee) { Ok(x) => x, Err(r) => return Err(r) };
     let notional = match fr(&req.notional_per_level) { Ok(x) => x, Err(r) => return Err(r) };
+    // Denetim 2026-12-30 (F-23): sınırsız `levels` BigInt::pow / tam n'inci kök ile tek
+    // istekte CPU/RAM tüketimine yol açar — create_bot ile aynı üst sınır uygulanır.
+    if !(2..=500).contains(&req.levels) {
+        return Err(err422(format!("levels={} aralık dışı — [2, 500] olmalı", req.levels)));
+    }
 
     let mesh = match req.grid_mode.as_str() {
         "geometric" => match dca_math::m15_m20::geometric_mesh(&lower, &upper, req.levels) { Ok(m) => m, Err(e) => return Err(err422(e)) },
         _ => match dca_math::m15_m20::arithmetic_mesh(&lower, &upper, req.levels) { Ok(m) => m, Err(e) => return Err(err422(e)) },
     };
-    let g_min = match dca_math::m15_m20::fee_breaker_min_step(&maker, &maker) { Ok(g) => g, Err(e) => return Err(err422(e)) };
+    // Denetim 2026-12-30 (F-23): fee-breaker asimetrik olmalı (GridEngine::new ile aynı).
+    let g_min = match dca_math::m15_m20::fee_breaker_min_step(&maker, &taker) { Ok(g) => g, Err(e) => return Err(err422(e)) };
     let mut rows = Vec::new();
     let mut total_qty = Fraction::zero();
     let mut fee_ok = true;

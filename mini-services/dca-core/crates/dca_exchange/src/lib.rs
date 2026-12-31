@@ -36,6 +36,47 @@ pub fn format_order_decimal(value: &Fraction) -> String {
     }
 }
 
+/// Faz 29 (denetim 2026-11-28): bir emir isteğinin sonucu TESPİT EDİLEMEDİ —
+/// istek borsaya giderken yanıt kayboldu (zaman aşımı / bağlantı kopması /
+/// bozuk gövde) VE `orderLinkId` ile yapılan doğrulama sorgusu da emri
+/// bulamadı. Emir yerleşmiş olabilir: yeniden denemek çift emir üretir.
+/// Adaptör bu işareti hata metnine gömer; motor (`engine.rs`) botu FROZEN'a
+/// alır ve fazı geri almaz.
+pub const ORDER_STATE_UNKNOWN: &str = "ORDER_STATE_UNKNOWN";
+
+/// Faz 29: başarısız emir isteğinin kesinleşmiş sonucu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlaceFailureVerdict {
+    /// İstek yanıt kaybetmişti ama borsa emri buldu — emir yerleşti.
+    Confirmed(String),
+    /// Borsa isteği iş mantığıyla reddetti (retCode / sCode ile yanıtladı):
+    /// emir kesin yok, yeni kimlikle yeniden denemek güvenli.
+    DefinitiveReject,
+    /// Sonucu doğrulanamadı — fail-closed.
+    Unknown,
+}
+
+/// Faz 29: başarısız emir isteğini sınıflandır (saf, testli).
+///
+/// * `duplicate` — borsa "bu orderLinkId zaten var" dedi: önceki bir istek
+///   yerleşmiş demektir; doğrulama bulursa yerleşti sayılır.
+/// * `venue_replied_with_code` — borsa bir hata KODU ile yanıtladı (retCode /
+///   sCode metni). Kod = kesin ret; ağ/JSON hatası değil.
+/// * `probe_order_id` — doğrulama sorgusunun bulduğu emir kimliği (None =
+///   borsada bulunamadı).
+pub fn classify_place_failure(
+    duplicate: bool,
+    venue_replied_with_code: bool,
+    probe_order_id: Option<&str>,
+) -> PlaceFailureVerdict {
+    match probe_order_id {
+        Some(id) if !id.is_empty() => PlaceFailureVerdict::Confirmed(id.to_string()),
+        _ if duplicate => PlaceFailureVerdict::Unknown,
+        _ if venue_replied_with_code => PlaceFailureVerdict::DefinitiveReject,
+        _ => PlaceFailureVerdict::Unknown,
+    }
+}
+
 fn normalize_venue_base_url(
     raw: &str,
     venue: &str,
@@ -65,7 +106,7 @@ fn normalize_venue_base_url(
 }
 
 /// Resolve exchange endpoints to known HTTPS origins and require an explicit
-/// opt-in before a release binary can target a mainnet host.
+/// opt-in before any binary can target a mainnet host.
 pub fn guarded_venue_base_url(
     raw: &str,
     venue: &str,
@@ -87,20 +128,55 @@ pub fn try_guarded_venue_base_url(
     mainnet_hosts: &[&str],
     demo_or_testnet: bool,
 ) -> Result<String, String> {
+    try_guarded_venue_base_url_with(
+        raw,
+        venue,
+        allowed_hosts,
+        mainnet_hosts,
+        demo_or_testnet,
+        mainnet_opt_in(),
+    )
+}
+
+/// `try_guarded_venue_base_url` ile aynı, tek farkı opt-in kararı dışarıdan
+/// verilir: kapı çevre değişkenine ve derleme türüne bağlı olmadan sınanır.
+pub fn try_guarded_venue_base_url_with(
+    raw: &str,
+    venue: &str,
+    allowed_hosts: &[&str],
+    mainnet_hosts: &[&str],
+    demo_or_testnet: bool,
+    mainnet_opt_in: bool,
+) -> Result<String, String> {
     let (url, host) = normalize_venue_base_url(raw, venue, allowed_hosts)?;
-    // `cfg!(test)` is a compile-time test harness signal. Executable path
-    // heuristics such as checking for "deps" are attacker-controlled and
-    // must never disable the explicit mainnet opt-in.
-    let test_runner = cfg!(test);
     let is_mainnet = mainnet_hosts.iter().any(|mainnet| host == *mainnet);
-    if is_mainnet
-        && !demo_or_testnet
-        && !test_runner
-        && std::env::var("DCA_ALLOW_MAINNET").as_deref() != Ok("1")
-    {
-        return Err(format!("CRITICAL SAFETY VIOLATION: {venue} mainnet requires DCA_ALLOW_MAINNET=1; select demo/testnet for local use."));
-    }
+    check_mainnet_opt_in(venue, is_mainnet, demo_or_testnet, mainnet_opt_in)?;
     Ok(url)
+}
+
+/// Mainnet kapısı (Faz 0.5, B-6 — fail-closed): gerçek emir hattı yalnız
+/// `DCA_ALLOW_MAINNET=1` ile, ya da adaptör demo/testnet modundaysa açılır.
+///
+/// Saf ve toplamdır; test derlemeleri ya da çalıştırılabilir yolu için hiçbir
+/// istisna yoktur (yol heuristic'i saldırgan denetimindedir, kapıyı asla
+/// kapatmamalıydı). Testler kapıyı baypas etmek yerine demo/testnet hedefini
+/// seçer ya da kapıyı hiç tetiklemeyen saf fonksiyonları çağırır.
+pub fn check_mainnet_opt_in(
+    venue: &str,
+    is_mainnet: bool,
+    demo_or_testnet: bool,
+    mainnet_opt_in: bool,
+) -> Result<(), String> {
+    if is_mainnet && !demo_or_testnet && !mainnet_opt_in {
+        return Err(format!(
+            "CRITICAL SAFETY VIOLATION: {venue} mainnet requires DCA_ALLOW_MAINNET=1; select demo/testnet for local use."
+        ));
+    }
+    Ok(())
+}
+
+fn mainnet_opt_in() -> bool {
+    std::env::var("DCA_ALLOW_MAINNET").as_deref() == Ok("1")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -292,7 +368,13 @@ pub fn validate_live_trade_permissions(
             "API key does not have spot trading permission".into()
         });
     }
-    if require_ip_restriction && p.ips.is_empty() {
+    // Denetim 2026-12-30 (F-09): joker girdiler ("*", "0.0.0.0/0", "::/0") IP kısıtlaması
+    // DEĞİLDİR — mainnet kapısı yalnız somut adres/CIDR içeren listeleri kabul eder.
+    let has_concrete_ip = p.ips.iter().any(|ip| {
+        let ip = ip.trim();
+        !ip.is_empty() && !matches!(ip, "*" | "0.0.0.0" | "0.0.0.0/0" | "::" | "::/0")
+    });
+    if require_ip_restriction && !has_concrete_ip {
         return Err("mainnet API key must be restricted to trusted IP addresses".into());
     }
     Ok(())
@@ -909,6 +991,118 @@ mod endpoint_and_secret_tests {
         );
         assert!(normalize_venue_base_url("https://api.bybit.com/path", "Bybit", &allowed).is_err());
         assert!(normalize_venue_base_url("https://api.bybit.com:8443", "Bybit", &allowed).is_err());
+    }
+
+    #[test]
+    fn mainnet_gate_fails_closed_without_explicit_opt_in() {
+        let allowed = ["api.bybit.com", "api-testnet.bybit.com"];
+        let mainnet = ["api.bybit.com"];
+
+        // Gerçek emir hattı + açık onay yok → kapalı (eski CI hatalarının
+        // tam bu yolda "test ortamı" istisnası vardı; artık istisna yok).
+        let err = try_guarded_venue_base_url_with(
+            "https://api.bybit.com",
+            "Bybit",
+            &allowed,
+            &mainnet,
+            false,
+            false,
+        )
+        .unwrap_err();
+        assert!(err.contains("CRITICAL SAFETY VIOLATION"), "{err}");
+        assert!(err.contains("DCA_ALLOW_MAINNET=1"), "{err}");
+
+        // DCA_ALLOW_MAINNET=1 → açılır.
+        assert_eq!(
+            try_guarded_venue_base_url_with(
+                "https://api.bybit.com",
+                "Bybit",
+                &allowed,
+                &mainnet,
+                false,
+                true
+            )
+            .unwrap(),
+            "https://api.bybit.com"
+        );
+
+        // Testnet hedefi onay istemez.
+        assert_eq!(
+            try_guarded_venue_base_url_with(
+                "https://api-testnet.bybit.com",
+                "Bybit",
+                &allowed,
+                &mainnet,
+                false,
+                false
+            )
+            .unwrap(),
+            "https://api-testnet.bybit.com"
+        );
+
+        // Demo modu aynı ana makineyi kullanabilir (OKX simülasyonu) → onay
+        // istemez; bayrak doğrudan mainnet hedefiyle birleşmez.
+        assert!(try_guarded_venue_base_url_with(
+            "https://api.bybit.com",
+            "Bybit",
+            &allowed,
+            &mainnet,
+            true,
+            false
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn mainnet_gate_decision_covers_every_input_combination() {
+        // (is_mainnet, demo_or_testnet, opt_in) → izinli mi
+        let cases = [
+            (false, false, false, true),
+            (false, false, true, true),
+            (false, true, false, true),
+            (false, true, true, true),
+            (true, false, false, false),
+            (true, false, true, true),
+            (true, true, false, true),
+            (true, true, true, true),
+        ];
+        for (is_mainnet, demo_or_testnet, opt_in, allowed) in cases {
+            let verdict = check_mainnet_opt_in("Bybit", is_mainnet, demo_or_testnet, opt_in);
+            assert_eq!(
+                verdict.is_ok(),
+                allowed,
+                "is_mainnet={is_mainnet} demo_or_testnet={demo_or_testnet} opt_in={opt_in}"
+            );
+        }
+    }
+
+    /// Çevre değişkenini okuyan üretim sarmalayıcısı kapıya bağlı olmalı.
+    /// `DCA_ALLOW_MAINNET` tanımlıysa sınama atlanır: test ortama yazsaydı
+    /// paralel testlerle yarışırdı.
+    #[test]
+    fn production_gate_blocks_mainnet_when_opt_in_env_is_absent() {
+        let allowed = ["api.bybit.com", "api-testnet.bybit.com"];
+        let mainnet = ["api.bybit.com"];
+        if std::env::var("DCA_ALLOW_MAINNET").as_deref() == Ok("1") {
+            eprintln!("atlandı: DCA_ALLOW_MAINNET=1 tanımlı");
+            return;
+        }
+        let err =
+            try_guarded_venue_base_url("https://api.bybit.com", "Bybit", &allowed, &mainnet, false)
+                .unwrap_err();
+        assert!(err.contains("CRITICAL SAFETY VIOLATION"), "{err}");
+        // Onay yokken bile testnet hedefi açık kalır.
+        assert_eq!(
+            try_guarded_venue_base_url(
+                "https://api-testnet.bybit.com",
+                "Bybit",
+                &allowed,
+                &mainnet,
+                false
+            )
+            .unwrap(),
+            "https://api-testnet.bybit.com"
+        );
     }
 
     #[test]

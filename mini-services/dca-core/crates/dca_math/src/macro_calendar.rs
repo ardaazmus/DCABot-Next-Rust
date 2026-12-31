@@ -15,16 +15,25 @@ use chrono::{DateTime, Duration, TimeZone, Utc};
 pub const BLACKOUT_HALF_WINDOW: Duration = Duration::minutes(15);
 
 /// (yıl, ay, gün) — FOMC karar açıklaması 14:00 ET.
-const FOMC_DATES: [(i32, u32, u32); 16] = [
+///
+/// Kaynak: federalreserve.gov/monetarypolicy/fomccalendars.htm (Denetim 2026-12-30, F-24 —
+/// eski liste 2026-12-09'da bitiyordu ve Gate 7 2027'de sessizce fail-open olacaktı).
+/// 2027: Aralık toplantısı yok; Kasım 16-17 toplantısı "Monetary Policy Strategy Meeting".
+/// Tarihler Fed'e göre bir önceki toplantıya kadar geçicidir.
+const FOMC_DATES: [(i32, u32, u32); 24] = [
     (2025, 1, 29), (2025, 3, 19), (2025, 5, 7), (2025, 6, 18), (2025, 7, 30), (2025, 9, 17), (2025, 10, 29), (2025, 12, 10),
     (2026, 1, 28), (2026, 3, 18), (2026, 4, 29), (2026, 6, 17), (2026, 7, 29), (2026, 9, 16), (2026, 10, 28), (2026, 12, 9),
+    (2027, 1, 27), (2027, 3, 17), (2027, 4, 28), (2027, 6, 9), (2027, 7, 28), (2027, 9, 15), (2027, 10, 27), (2027, 11, 17),
 ];
 /// (yıl, ay, gün) — TÜFE/CPI açıklaması 08:30 ET.
-const CPI_DATES: [(i32, u32, u32); 24] = [
+/// Kaynak: bls.gov/schedule/news_release/cpi.htm (2027 takvimi, 08:30 ET).
+const CPI_DATES: [(i32, u32, u32); 36] = [
     (2025, 1, 15), (2025, 2, 12), (2025, 3, 12), (2025, 4, 10), (2025, 5, 13), (2025, 6, 11),
     (2025, 7, 15), (2025, 8, 12), (2025, 9, 11), (2025, 10, 15), (2025, 11, 13), (2025, 12, 10),
     (2026, 1, 13), (2026, 2, 11), (2026, 3, 11), (2026, 4, 10), (2026, 5, 12), (2026, 6, 10),
     (2026, 7, 14), (2026, 8, 12), (2026, 9, 11), (2026, 10, 13), (2026, 11, 12), (2026, 12, 10),
+    (2027, 1, 13), (2027, 2, 11), (2027, 3, 10), (2027, 4, 13), (2027, 5, 12), (2027, 6, 10),
+    (2027, 7, 14), (2027, 8, 11), (2027, 9, 14), (2027, 10, 14), (2027, 11, 10), (2027, 12, 10),
 ];
 
 /// ET yerel tarih-saatini UTC'ye çevirir (M21 DST çözümü ile).
@@ -141,12 +150,18 @@ mod tests {
 
     #[test]
     fn event_count() {
-        assert_eq!(event_times().len(), 40, "16 FOMC + 24 CPI");
+        assert_eq!(event_times().len(), 60, "24 FOMC (2025-2027) + 36 CPI (2025-2027)");
         // Kronolojik sıralama
         let ts = event_times();
         for w in ts.windows(2) {
             assert!(w[0].0 <= w[1].0);
         }
+        // Denetim 2026-12-30 (F-24): eski liste 2026-12'de bitiyordu ve Gate 7 2027'de
+        // sessizce fail-open olacaktı (is_stale 30 gün sonra true). 2027 boyunca bayat değil.
+        let mid_2027_ms = 1_811_851_200_000_i64; // 2027-06-01 12:00 UTC
+        assert!(!is_stale(mid_2027_ms), "2027 ortasında takvim bayat sayilmamali");
+        let jan_2027_ms = 1_798_761_600_000_i64; // 2027-01-01 00:00 UTC
+        assert!(!is_stale(jan_2027_ms), "2027 basinda takvim bayat sayilmamali");
     }
 
     #[test]

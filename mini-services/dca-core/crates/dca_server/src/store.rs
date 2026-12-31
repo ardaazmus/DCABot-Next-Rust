@@ -78,7 +78,8 @@ impl Db {
                 fees TEXT,
                 funding TEXT,
                 safety_triggered INTEGER,
-                status TEXT
+                status TEXT,
+                reason TEXT
             );
             CREATE TABLE IF NOT EXISTS vault_keys (
                 id TEXT PRIMARY KEY,
@@ -246,6 +247,15 @@ impl Db {
         let deal_cols = cols("deals")?;
         if !deal_cols.iter().any(|c| c == "net_pnl") {
             conn.execute("ALTER TABLE deals ADD COLUMN net_pnl TEXT", [])
+                .map_err(|e| e.to_string())?;
+        }
+        // Çıkış nedeni kolonu: DealClosed eylemi nedeni taşıdığı hâlde kalıcı
+        // deftere yazılmıyordu ve /api/deals her defter satırına sabit "CLOSE"
+        // basıyordu (2026-12-08 denetimi: 177/177 kapanış "neden belirsiz"
+        // görünüyordu). Eski satırlar NULL kalır; okuma tarafı nedeni eşleşen
+        // olay kaydından geri kazanır.
+        if !deal_cols.iter().any(|c| c == "reason") {
+            conn.execute("ALTER TABLE deals ADD COLUMN reason TEXT", [])
                 .map_err(|e| e.to_string())?;
         }
         Ok(())

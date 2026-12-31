@@ -901,8 +901,10 @@ fn liquidation_fill(
     low: &Fraction,
     venue_brackets: Option<&[dca_math::MmrBracket]>,
 ) -> Result<Option<dca_kernel::FillRecord>, String> {
+    // Denetim 2026-12-30 (F-14): 1x SHORT fiyat ~2×'e çıkınca likit olur — yalnız spot ve
+    // 1x long'ta likidasyon atlanır (gerçek motor ile aynı koşul).
     if stepper.cfg.is_spot
-        || stepper.cfg.leverage <= Fraction::one()
+        || (stepper.position.direction == 1 && stepper.cfg.leverage <= Fraction::one())
         || stepper.position.qty.is_zero()
     {
         return Ok(None);

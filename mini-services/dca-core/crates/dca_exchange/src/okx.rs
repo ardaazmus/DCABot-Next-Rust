@@ -26,6 +26,7 @@ use dca_math::Instrument;
 use hmac::{Hmac, Mac};
 use serde_json::Value;
 use sha2::Sha256;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 pub const MAINNET: &str = "https://www.okx.com";
 
@@ -36,6 +37,10 @@ pub struct OkxAdapter {
     pub base_url: String,
     pub http: reqwest::Client,
     pub is_demo: bool,
+    /// Faz 29 (denetim 2026-11-28): borsa saati − yerel saat (ms). OKX
+    /// imzası yerel ISO zaman damgasıyla yapılır; makine saati kaydıysa her
+    /// imzalı istek reddedilir ve daha önce hiçbir toparlanma yoktu.
+    pub time_offset_ms: AtomicI64,
 }
 
 impl OkxAdapter {
@@ -70,7 +75,39 @@ impl OkxAdapter {
                 .build()
                 .expect("reqwest"),
             is_demo,
+            time_offset_ms: AtomicI64::new(0),
         }
+    }
+
+    /// Faz 29: imza zaman damgası — yerel saat + borsa saati farkı.
+    fn timestamp(&self) -> String {
+        let offset = self.time_offset_ms.load(Ordering::Relaxed);
+        (chrono::Utc::now() + chrono::Duration::try_milliseconds(offset).unwrap_or_default())
+            .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    }
+
+    /// Faz 29: `/api/v5/public/time` ile saat farkını ölç ve sakla.
+    pub async fn sync_server_time(&self) -> Result<i64, String> {
+        let local_before = super::bybit::raw_system_now_ms();
+        let server_ms = self.server_time_ms_fetch().await?;
+        let local_mid = (local_before + super::bybit::raw_system_now_ms()) / 2;
+        let offset = server_ms - local_mid;
+        self.time_offset_ms.store(offset, Ordering::Relaxed);
+        tracing::info!("OKX server time synced: offset={offset}ms");
+        Ok(offset)
+    }
+
+    async fn server_time_ms_fetch(&self) -> Result<i64, String> {
+        let v = self.public_get("/api/v5/public/time", "").await?;
+        first_data(&v)
+            .and_then(|d| d.get("ts"))
+            .and_then(|t| {
+                t.as_str()
+                    .and_then(|s| s.parse::<i64>().ok())
+                    .or_else(|| t.as_i64())
+            })
+            .filter(|t| *t > 0)
+            .ok_or_else(|| "no time".into())
     }
 
     async fn public_get(&self, path: &str, query: &str) -> Result<Value, String> {
@@ -89,11 +126,29 @@ impl OkxAdapter {
         check_code(v, path)
     }
 
-    fn timestamp() -> String {
-        chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    async fn private(
+        &self,
+        creds: &VenueCreds,
+        method: &str,
+        path: &str,
+        query: &str,
+        body: &str,
+    ) -> Result<Value, String> {
+        // Faz 29: saat sapması (50113 Invalid Sign / 50102 timestamp expired)
+        // durumunda toparlanma — imza reddedilen istek işlenmemiştir, tek
+        // yeniden deneme çift emir üretmez.
+        let first = self.private_once(creds, method, path, query, body).await;
+        match first {
+            Err(e) if e.contains("code=50113") || e.contains("code=50102") => {
+                tracing::warn!("okx clock drift on {method} {path}: resyncing server time");
+                self.sync_server_time().await?;
+                self.private_once(creds, method, path, query, body).await
+            }
+            other => other,
+        }
     }
 
-    async fn private(
+    async fn private_once(
         &self,
         creds: &VenueCreds,
         method: &str,
@@ -112,7 +167,7 @@ impl OkxAdapter {
         } else {
             format!("{path}?{query}")
         };
-        let ts = Self::timestamp();
+        let ts = self.timestamp();
         let prehash = format!("{ts}{method}{request_path}{body}");
         let sign = sign_base64(&creds.secret, &prehash);
         let url = format!("{}{}", self.base_url, request_path);
@@ -154,16 +209,20 @@ impl OkxAdapter {
     ) -> Result<Value, String> {
         self.private(creds, "POST", path, "", body).await
     }
+}
 
-    fn inst_spec(&self, v: &Value) -> Option<(String, String, String, Option<String>)> {
-        // (tickSz, lotSz, minSz, ctVal?)
-        Some((
-            v.get("tickSz")?.as_str()?.to_string(),
-            v.get("lotSz")?.as_str()?.to_string(),
-            v.get("minSz")?.as_str()?.to_string(),
-            v.get("ctVal").and_then(|x| x.as_str()).map(String::from),
-        ))
-    }
+/// Enstrüman spesifikasyonu: (tickSz, lotSz, minSz, ctVal?).
+///
+/// Adaptör kurmadan çağrılabilen saf parse — mainnet kapısını tetiklemez.
+/// Testler bu yüzden `OkxAdapter::new()` kurmak zorunda değil (eski sürümde
+/// kurucu mainnet varsayılanıyla testleri güvenlik kapısına çarpırtıyordu).
+fn inst_spec(v: &Value) -> Option<(String, String, String, Option<String>)> {
+    Some((
+        v.get("tickSz")?.as_str()?.to_string(),
+        v.get("lotSz")?.as_str()?.to_string(),
+        v.get("minSz")?.as_str()?.to_string(),
+        v.get("ctVal").and_then(|x| x.as_str()).map(String::from),
+    ))
 }
 
 impl Default for OkxAdapter {
@@ -393,16 +452,9 @@ impl VenueAdapter for OkxAdapter {
     }
 
     async fn server_time_ms(&self) -> Result<i64, String> {
-        let v = self.public_get("/api/v5/public/time", "").await?;
-        first_data(&v)
-            .and_then(|d| d.get("ts"))
-            .and_then(|t| {
-                t.as_str()
-                    .and_then(|s| s.parse::<i64>().ok())
-                    .or_else(|| t.as_i64())
-            })
-            .filter(|t| *t > 0)
-            .ok_or_else(|| "no time".into())
+        // Faz 29: çağrı artık ölçülen saat farkını da saklar (senkron).
+        let offset = self.sync_server_time().await?;
+        Ok(super::bybit::raw_system_now_ms() + offset)
     }
 
     async fn instruments(
@@ -425,7 +477,7 @@ impl VenueAdapter for OkxAdapter {
                 if inst_id.is_empty() {
                     continue;
                 }
-                let (tick, step, min_qty, ct_val) = match self.inst_spec(item) {
+                let (tick, step, min_qty, ct_val) = match inst_spec(item) {
                     Some(t) => t,
                     None => continue,
                 };
@@ -735,7 +787,7 @@ impl VenueAdapter for OkxAdapter {
                 )
                 .await?;
             let row = first_data(&spec).ok_or("swap spec yok")?;
-            let (_, lot_sz, _, ct_val) = self.inst_spec(row).ok_or("swap spec eksik")?;
+            let (_, lot_sz, _, ct_val) = inst_spec(row).ok_or("swap spec eksik")?;
             let ct = ct_val.ok_or("ctVal yok")?;
             let contracts = Fraction::from_any_str(&format_order_decimal(&req.qty))
                 .map_err(|e| e.to_string())?
@@ -774,22 +826,63 @@ impl VenueAdapter for OkxAdapter {
             body["reduceOnly"] = Value::Bool(true);
         }
         let body_str = serde_json::to_string(&body).map_err(|e| e.to_string())?;
-        let v = self
-            .private_post(creds, "/api/v5/trade/order", &body_str)
-            .await?;
-        let d = first_data(&v).ok_or("no order data")?;
-        let scode = d.get("sCode").and_then(|x| x.as_str()).unwrap_or("-1");
-        if scode != "0" {
-            let msg = d.get("sMsg").and_then(|x| x.as_str()).unwrap_or("unknown");
-            return Err(format!(
-                "okx order sCode={scode}: {}",
-                msg.chars().take(160).collect::<String>()
-            ));
+        // Faz 29 (denetim 2026-11-28): yanıt kaybolan emir isteği "reddedildi"
+        // sayılmaz — Bybit ile aynı sözleşme. Kesin ret (API `code` veya emir
+        // düzeyi `sCode` ≠ 0) doğrudan döner; ağ/JSON hatasında clOrdId ile
+        // doğrulanır, bulunamazsa belirsiz (ORDER_STATE_UNKNOWN).
+        let sent = async {
+            let v = self.private_post(creds, "/api/v5/trade/order", &body_str).await?;
+            let d = first_data(&v).ok_or("no order data")?;
+            let scode = d.get("sCode").and_then(|x| x.as_str()).unwrap_or("-1");
+            if scode != "0" {
+                let msg = d.get("sMsg").and_then(|x| x.as_str()).unwrap_or("unknown");
+                return Err(format!("okx order sCode={scode}: {}", msg.chars().take(160).collect::<String>()));
+            }
+            d.get("ordId")
+                .and_then(|x| x.as_str())
+                .map(String::from)
+                .ok_or_else(|| "no ordId".to_string())
         }
-        d.get("ordId")
-            .and_then(|x| x.as_str())
-            .map(String::from)
-            .ok_or_else(|| "no ordId".into())
+        .await;
+        match sent {
+            Ok(order_id) => Ok(order_id),
+            Err(err) => {
+                let venue_replied_with_code =
+                    err.contains("sCode=") || err.contains("code=");
+                if err.starts_with("okx order sCode=") {
+                    return Err(err); // emir düzeyi kesin ret
+                }
+                let mut probe: Option<String> = None;
+                for attempt in 0..3u32 {
+                    if let Ok(Some(state)) =
+                        self.query_order(creds, &req.category, &req.symbol, &req.order_link_id).await
+                    {
+                        if !state.order_id.is_empty() {
+                            probe = Some(state.order_id);
+                            break;
+                        }
+                    }
+                    if attempt < 2 {
+                        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    }
+                }
+                match super::classify_place_failure(false, venue_replied_with_code, probe.as_deref()) {
+                    super::PlaceFailureVerdict::Confirmed(order_id) => {
+                        tracing::warn!(
+                            "okx order {} was accepted despite a failed response ({}); recovered via clOrdId probe",
+                            req.order_link_id,
+                            err.chars().take(160).collect::<String>()
+                        );
+                        Ok(order_id)
+                    }
+                    super::PlaceFailureVerdict::DefinitiveReject => Err(err),
+                    super::PlaceFailureVerdict::Unknown => Err(format!(
+                        "{err} [{}: clOrdId doğrulaması emri borsada bulamadı — istek ulaşmamış olabilir ama teyit edilemedi]",
+                        super::ORDER_STATE_UNKNOWN
+                    )),
+                }
+            }
+        }
     }
 
     async fn cancel_order(
@@ -1309,8 +1402,8 @@ mod okx_tests {
             r#"{"instId":"BTC-USDT-SWAP","baseCcy":"BTC","quoteCcy":"USDT","tickSz":"0.1","lotSz":"1","minSz":"1","ctVal":"0.01","lever":"125"}"#,
         )
         .unwrap();
-        let a = OkxAdapter::new();
-        let (tick, lot, min, ct) = a.inst_spec(&v).unwrap();
+        // Saf parse: adaptör kurulmaz, mainnet kapısına yol açmaz.
+        let (tick, lot, min, ct) = inst_spec(&v).unwrap();
         assert_eq!(
             (tick.as_str(), lot.as_str(), min.as_str()),
             ("0.1", "1", "1")
